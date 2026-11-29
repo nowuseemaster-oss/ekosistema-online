@@ -37,9 +37,44 @@
   const skinOf = (k) => (k === 'main' ? teamSkin('main') : (S.heroes[k] && S.heroes[k].skin) || teamSkin(k)) || 'classic';
   const dimg = (sk) => 'dice/' + encodeURIComponent(sk || 'classic') + '.webp';
   const faceTxt = (r) => (/^-?\d+$/.test(r.value) ? String(r.value).replace('-', '−') : SPI[r.value] || (S.game.team && S.game.team.spi && S.game.team.spi[r.value]) || '✦');
+  // живой фон за кубиком: цвета облика, сила по редкости (как в Экосистеме Мастера)
+  const AURA = (() => {
+    const C = { classic: ['#e62e2e', '#ff8a5c'], emerald: ['#2ee68a', '#9dffcf'], sapphire: ['#3b7bff', '#9cc3ff'], marble: ['#e8e2d4', '#d9b26a'], wood: ['#b07a3e', '#e0b070'], bone: ['#e9e0c8', '#bfb08a'],
+      ice: ['#8fe3ff', '#e6fbff'], ghost: ['#b8c6ff', '#e8ecff'], moss: ['#6fd46a', '#d6ff8a'], obsidian: ['#6a4cff', '#c3b4ff'], glitch: ['#ff2fd0', '#2ff7ff'], blood: ['#c3132a', '#ff5a6e'], whisper: ['#ffd27a', '#ff9ad5'],
+      circuit: ['#2fffc0', '#5ab8ff'], lava: ['#ff5a1f', '#ffc14a'], crystal: ['#7af0ff', '#d29cff'], gold: ['#ffc44a', '#fff0b0'], oracle: ['#b48cff', '#ffd27a'], storm: ['#6fa8ff', '#e6f0ff'], chains: ['#c9a35a', '#7a6a50'],
+      angel: ['#fff3c4', '#ffd27a'], reaper: ['#9b5cff', '#ff3b5c'], mirror: ['#9fd8ff', '#ffffff'], lantern: ['#ffb347', '#ffe08a'], starfall: ['#ffe27a', '#9fc8ff'],
+      star: ['#ffe27a', '#7fb6ff'], rainbow: ['#ff5f6d', '#5fd3ff'], nebula: ['#b46cff', '#4fd2ff'], hell: ['#ff3b1f', '#ff9a1f'], seraph: ['#fff6d0', '#ffd27a'], abyss: ['#2fd0ff', '#2f5bff'], andromeda: ['#ff4fd8', '#6f7bff'],
+      comet: ['#9fe0ff', '#ffffff'], amethyst: ['#b56cff', '#ff9cf0'], constellation: ['#7fb6ff', '#ffe27a'], calamity: ['#ff2440', '#ff9a3c'], horizon: ['#ff8a2f', '#ffd27a'],
+      prism: ['#ff4f6d', '#5fe0ff'], ledger: ['#ffd24a', '#3fbf7f'], trade: ['#ff9a3c', '#2fd0c0'], deja: ['#8fd0ff', '#ff5f7a'], album: ['#ffb38a', '#ffe0b0'], dawn: ['#ffb347', '#ff6f3c'], hollow: ['#c8c8d0', '#6a6a7a'], void: ['#a07cff', '#ff4fd8'],
+      hwpumpkin: ['#ff8a1e', '#ffd27a'], hwwax: ['#ffe0a0', '#ff9a3c'], hwweb: ['#c8c8d0', '#9b6cff'], hwbats: ['#9b6cff', '#ff8a1e'], hwmoon: ['#fff2c4', '#9bb8ff'], hwcauldron: ['#6fff6a', '#9b6cff'], hwking: ['#ffc44a', '#ff8a1e'], hwspirit: ['#ff3b4f', '#f0dcb4'], hwghost: ['#c8f0ff', '#ff9a3c'] };
+    const R = { classic: 1, emerald: 1, sapphire: 1, marble: 1, wood: 1, bone: 1, ice: 2, ghost: 2, moss: 2, obsidian: 2, glitch: 2, blood: 2, whisper: 2,
+      circuit: 3, lava: 3, crystal: 3, gold: 3, oracle: 3, storm: 3, chains: 3, angel: 3, reaper: 3, mirror: 3, lantern: 3, starfall: 3 };
+    const AB = { hollow: '∅', dawn: '☼', prism: '◇', ledger: '¤', trade: '⇄', album: '❦', deja: '∞', calamity: '✠' };
+    const tier = (id) => (/^hw/.test(id) ? 'event' : AB[id] ? 'ability' : ['', 'common', 'rare', 'epic'][R[id]] || 'legend');
+    return (id) => (C[id] ? { t: tier(id), a: C[id][0], b: C[id][1], g: AB[id] || '' } : null);
+  })();
+  // фаза анимаций идёт от часов — при перерисовке экрана искры не прыгают в начало
+  function aura(sk, still) {
+    const A = AURA(sk); if (!A) return '';
+    const now = performance.now() / 1000, ph = (d, o) => 'animation-delay:-' + ((now + (o || 0)) % d).toFixed(2) + 's';
+    const t = A.t, big = t === 'legend' || t === 'event' || t === 'ability';
+    let x = `<i class="a-glow" style="${ph(5)}"></i>`;
+    if (t !== 'common') x += `<i class="a-ring r1" style="${ph(46)}"></i>`;
+    if (t !== 'common' && t !== 'rare') x += `<i class="a-rays" style="${ph(t === 'ability' ? 50 : 80)}"></i>`;
+    if (big) x += `<i class="a-ring r2" style="${ph(22)}"></i><i class="a-halo" style="${ph(3.6)}"></i>`;
+    if (t === 'ability') {
+      let g = '';
+      for (let i = 0; i < 12; i++) { const an = i * Math.PI / 6, cx = (50 + 44 * Math.sin(an)).toFixed(2), cy = (50 - 44 * Math.cos(an)).toFixed(2); g += `<text x="${cx}" y="${(+cy + 2.4).toFixed(2)}" text-anchor="middle" transform="rotate(${i * 30} ${cx} ${cy})">${A.g}</text>`; }
+      x += `<i class="a-sigil" style="${ph(70)}"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/><circle cx="50" cy="50" r="48"/>${g}</svg></i>`;
+    }
+    const n = { rare: 4, epic: 6, legend: 10, ability: 12 }[t] || 0;
+    for (let i = 0; i < n; i++) { const d = 11 + ((i * 53) % 9); x += `<i class="a-m" style="--a0:${Math.round(i * 360 / n + (i % 2) * 13)}deg;--r:${25 + ((i * 37) % 9)};--d:${d}s;--s:${3 + ((i * 29) % 3)}px;${ph(d, i * 1.7)}"></i>`; }
+    if (t === 'event') for (let i = 0; i < 12; i++) { const d = 5 + ((i * 7) % 4); x += `<i class="a-e" style="--x:${-20 + ((i * 41) % 40)};--dx:${((i * 13) % 9) - 4};--y:${((i * 17) % 34) - 12};--d:${d}s;--s:${3 + (i % 3)}px;${ph(d, i * 0.9)}"></i>`; }
+    return `<i class="au ${still ? 'still' : ''} ${sk === 'rainbow' ? 'rb' : ''}" data-t="${t}" style="--ka:${A.a};--kb:${A.b}" aria-hidden="true">${x}</i>`;
+  }
   function d20(r, B, cls) {
     const sk = skinOf(r.hero), f = DK[sk] || 0.5, img = Math.round(Math.min(B / f, B * 2.4)), t = faceTxt(r), fs = Math.round(B * 0.4 * Math.min(1, 2.2 / Math.max(1, Array.from(t).length)));
-    return `<div class="d20 ${cls || ''}" style="--s:${img}px"><img src="${dimg(sk)}" alt="" onerror="this.onerror=null;this.src='dice/classic.webp'"><b style="font-size:${fs}px">${esc(t)}</b></div>`;
+    return `<div class="d20 ${cls || ''}" style="--s:${img}px;--b:${B}px">${aura(sk)}<img src="${dimg(sk)}" alt="" onerror="this.onerror=null;this.src='dice/classic.webp'"><b style="font-size:${fs}px">${esc(t)}</b></div>`;
   }
   function note(txt, cls) { const t = document.createElement('div'); t.className = 'ptoast ' + (cls || ''); t.textContent = txt; document.body.appendChild(t); setTimeout(() => t.remove(), 3600); }
   // экран ожидания: пока Экосистема Мастера выполняет просьбу, остальное заблокировано
@@ -385,10 +420,16 @@
       ${vSpecials(H)}
       <div class="card opts"><label><input type="checkbox" id="snd" ${S.sound ? 'checked' : ''}> Звук при бросках и «твой ход»</label><label><input type="checkbox" id="fxo" ${!window.EkTheme || window.EkTheme.fxOn ? 'checked' : ''}> Живой фон</label>${gfxOpt()}<button class="btn ghost" id="out">Выйти из аккаунта</button></div>`;
   }
+  // карточка облика: свечение его цветов; у легендарных, ивентовых и способностей — искра по краю
+  function skCard(s, cur, off) {
+    const A = AURA(s.id), t = A ? A.t : ['', 'common', 'rare', 'epic', 'legend'][s.r || 1] || 'common';
+    const tag = t === 'event' ? '<em class="skt ev">Ивент</em>' : t === 'ability' ? '<em class="skt ab">✦ Способность</em>' : '';
+    return `<button class="sk r${s.r || 1} t-${t} ${s.id === cur ? 'on' : ''} ${S.skWant === s.id ? 'pend' : ''}" data-sk="${esc(s.id)}" ${off ? 'disabled' : ''} title="${esc(s.t + (s.x ? ': ' + s.x : ''))}"${A ? ` style="--ka:${A.a};--kb:${A.b}"` : ''}>${t === 'legend' || t === 'event' || t === 'ability' ? '<i class="ske"></i>' : ''}${tag}<i class="skp">${aura(s.id, true)}<img src="${dimg(s.id)}" alt="" loading="lazy"></i><span>${esc(s.t)}</span></button>`;
+  }
   function vSkins(H) {
     const L = H.skins || [], cur = H.skin || 'classic', off = !gmOn();
     return `<h3>Облик кубика <small>${esc(window.EkTheme ? window.EkTheme.name(cur) : cur)} · открыто ${L.length}</small></h3>
-      <div class="skins">${L.map((s) => `<button class="sk r${s.r || 1} ${s.id === cur ? 'on' : ''} ${S.skWant === s.id ? 'pend' : ''}" data-sk="${esc(s.id)}" ${off ? 'disabled' : ''} title="${esc(s.t + (s.x ? ': ' + s.x : ''))}"><img src="${dimg(s.id)}" alt="" loading="lazy"><span>${esc(s.t)}</span></button>`).join('')}</div>
+      <div class="skins">${L.map((s) => `${skCard(s, cur, off)}`).join('')}</div>
       <p class="note">${off ? 'Сменить облик можно, когда Мастер в сети.' : 'Нажми на облик — кубик и весь экран сменятся. Новые облики открываются достижениями и у Тыквенного торговца.'}</p>`;
   }
   function vSpecials(H) {
@@ -484,7 +525,7 @@
     return `<div class="card evh"><b>🎃 Ночь Тонкой Грани</b><span>ещё ${Math.ceil((E.end - Date.now()) / 86400000)} дн.</span></div>
       <h3>Прилавок Тыквенного торговца <small>новый товар через ${mm}:${String(ss).padStart(2, '0')}</small></h3>
       <div class="grid">${(E.lots || []).map(lot).join('')}</div>
-      <p class="note">${off ? 'Покупать можно, когда Мастер в сети.' : 'Покупай прямо отсюда — конфеты спишутся сами.'} А тыквы иногда прилетают прямо на этот экран — лови их: всё пойманное сразу идёт в общий котёл (до 40 🍬 в день).</p>
+      <p class="note">${off ? 'Покупать можно, когда Мастер в сети.' : 'Покупай прямо отсюда — конфеты спишутся сами.'} А тыквы иногда прилетают прямо на этот экран — лови их: всё пойманное сразу идёт в общий котёл (до 40 🍬 в день, а в субботу и воскресенье — без лимита).</p>
       <h3>Мои сладости и предметы <small>🍬 ${H.candy || 0}</small></h3>${hwItems(H)}
       <h3>Общий котёл · ${E.pot.n} 🍬</h3><div class="bar"><i style="width:${Math.min(100, E.pot.n / lastT * 100).toFixed(1)}%"></i></div>
       <ul class="thr">${pt.map(([n, t]) => `<li class="${E.pot.got.includes(n) ? 'got' : ''}"><b>${n}</b><span>${esc(t)}</span></li>`).join('')}<li class="${E.pot.box ? 'got' : ''}"><b>+${E.boxStep}</b><span>потом — Ящик Тонкой Грани каждому${E.pot.box ? ' (выдано: ' + E.pot.box + ')' : ''}</span></li></ul>

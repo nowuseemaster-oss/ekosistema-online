@@ -232,9 +232,68 @@
   LIVE.grid = (o) => { const pl = []; return { init() { pl.length = 0; for (let i = 0; i < 10; i++) pl.push({ x: Math.round(rnd(0, W) / 46) * 46, y: Math.round(rnd(0, H) / 46) * 46, d: pick([[1, 0], [0, 1], [-1, 0], [0, -1]]), k: 0 }); }, step(dt) { for (const p of pl) { p.x += p.d[0] * 90 * dt; p.y += p.d[1] * 90 * dt; p.k += 90 * dt; if (p.k >= 46) { p.k = 0; if (Math.random() < 0.4) p.d = pick([[1, 0], [0, 1], [-1, 0], [0, -1]]); } if (p.x < -50 || p.x > W + 50 || p.y < -50 || p.y > H + 50) { p.x = Math.round(rnd(0, W) / 46) * 46; p.y = Math.round(rnd(0, H) / 46) * 46; } } }, draw() { for (const p of pl) { c.drawImage(glowSprite(o.pulse), p.x - 10, p.y - 10, 20, 20); c.fillStyle = '#eafff6'; c.fillRect(p.x - 1.5, p.y - 1.5, 3, 3); } } }; };
   LIVE.webs = () => ({ draw() { const x = W * 0.86, len = H * 0.26 + Math.sin(tt * 0.6) * 30; c.strokeStyle = 'rgba(207,214,230,.35)'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, len); c.stroke(); c.save(); c.translate(x, len + 6); c.fillStyle = '#16101e'; c.strokeStyle = '#16101e'; c.lineWidth = 1.3; c.beginPath(); c.ellipse(0, 0, 5, 6.5, 0, 0, TAU); c.fill(); c.beginPath(); for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { c.moveTo(s * 4, -2 + i * 2); c.lineTo(s * 10, -6 + i * 4 + Math.sin(tt * 4 + i) * 1.5); } c.stroke(); c.fillStyle = '#ff7a2a'; c.beginPath(); c.arc(-1.6, -2.6, 1, 0, TAU); c.arc(1.6, -2.6, 1, 0, TAU); c.fill(); c.restore(); } });
 
+  // ---------- усиление фона по редкости облика ----------
+  //  обычный — мягкое свечение вокруг центра; редкий — + мерцающие искры; эпический — + медленные лучи;
+  //  легендарный — + кольца-ореол, волны света и звёздный рой; ивент — + поднимающиеся угли и волны;
+  //  способность — + огромная вращающаяся печать с её знаком. Всё — поверх сцены облика, неярко.
+  const RAR = { classic: 1, emerald: 1, sapphire: 1, marble: 1, wood: 1, bone: 1, ice: 2, ghost: 2, moss: 2, obsidian: 2, glitch: 2, blood: 2, whisper: 2,
+    circuit: 3, lava: 3, crystal: 3, gold: 3, oracle: 3, storm: 3, chains: 3, angel: 3, reaper: 3, mirror: 3, lantern: 3, starfall: 3 };
+  const ABIL = { hollow: '∅', dawn: '☼', prism: '◇', ledger: '¤', trade: '⇄', album: '❦', deja: '∞', calamity: '✠' };
+  const tierOf = (id) => (/^hw/.test(id) ? 'event' : ABIL[id] ? 'ability' : ['', 'common', 'rare', 'epic'][RAR[id]] || 'legend');
+  const CY = 0.42;   // там, где на экране кубик
+  const EX = {
+    // дышащее свечение в двух цветах облика
+    aura(o) { // градиент нарисован один раз в маленький холст, дальше только растягивается — дёшево
+      const sp = document.createElement('canvas'); sp.width = sp.height = 128; const g = sp.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+      gr.addColorStop(0, hex(o.c1, 1)); gr.addColorStop(0.35, hex(o.c2, 0.45)); gr.addColorStop(1, hex(o.c2, 0)); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+      return { draw() { const k = 0.8 + 0.2 * Math.sin(tt * 0.9) + (o.flick ? 0.08 * Math.sin(tt * 7.3) * Math.sin(tt * 2.9) : 0), cx = W / 2, cy = H * CY, r = Math.max(W, H) * 0.5;
+        c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, o.a * k); c.drawImage(sp, cx - r, cy - r, r * 2, r * 2); c.restore(); } }; },
+    // медленные лучи из центра: нарисованы один раз, дальше только поворачиваются
+    beams(o) {
+      const S = 512, sp = document.createElement('canvas'); sp.width = sp.height = S; const g = sp.getContext('2d'), gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+      gr.addColorStop(0, hex(o.col, 1)); gr.addColorStop(0.5, hex(o.col, 0.35)); gr.addColorStop(1, hex(o.col, 0)); g.fillStyle = gr; g.beginPath();
+      for (let i = 0; i < o.n; i++) { const an = i * TAU / o.n, w = 0.045 + 0.03 * ((i * 7) % 3) / 2; g.moveTo(S / 2, S / 2); g.arc(S / 2, S / 2, S / 2, an - w, an + w); g.closePath(); } g.fill();
+      return { draw() { const cx = W / 2, cy = H * CY, L = Math.hypot(W, H) * 0.75;
+        c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = o.a * (0.75 + 0.25 * Math.sin(tt * 0.5)); c.translate(cx, cy); c.rotate(tt * (o.spin || 0.025)); c.drawImage(sp, -L, -L, L * 2, L * 2); c.restore(); } }; },
+    // кольца-ореол с искрами на орбите
+    halo(o) { return { draw() { const cx = W / 2, cy = H * CY, R0 = Math.min(W, H) * 0.34, pul = 1 + 0.025 * Math.sin(tt * 1.2);
+      c.save(); c.globalCompositeOperation = 'lighter'; c.lineWidth = 1.4;
+      c.setLineDash([3, 9]); c.lineDashOffset = -tt * 12; c.strokeStyle = hex(o.c1, 0.32); c.beginPath(); c.arc(cx, cy, R0 * pul, 0, TAU); c.stroke();
+      c.setLineDash([]); c.strokeStyle = hex(o.c2, 0.2); c.lineWidth = 1; for (let k = 0; k < 2; k++) { const a0 = tt * (k ? -0.35 : 0.22) + k; c.beginPath(); c.arc(cx, cy, R0 * (1.18 + k * 0.16) * pul, a0, a0 + Math.PI * 0.7); c.stroke(); c.beginPath(); c.arc(cx, cy, R0 * (1.18 + k * 0.16) * pul, a0 + Math.PI, a0 + Math.PI * 1.7); c.stroke(); }
+      const n = o.n || 8; for (let i = 0; i < n; i++) { const an = tt * (0.25 + (i % 3) * 0.06) + i * TAU / n, rr = R0 * (1 + 0.18 * ((i % 3) / 2)), x = cx + Math.cos(an) * rr, y = cy + Math.sin(an) * rr, s = 2.2 + (i % 3); c.globalAlpha = 0.55 + 0.45 * Math.sin(tt * 2 + i); const g = glowSprite(i % 2 ? o.c1 : o.c2); c.drawImage(g, x - s * 3, y - s * 3, s * 6, s * 6); }
+      c.restore(); } }; },
+    // волна света расходится от кубика
+    wave(o) { return { draw() { const cx = W / 2, cy = H * CY, per = o.every || 4.5, R1 = Math.hypot(W, H) * 0.6; c.save(); c.globalCompositeOperation = 'lighter';
+      for (let k = 0; k < 2; k++) { const f = ((tt + k * per / 2) % per) / per, r = Math.min(W, H) * 0.12 + f * R1; c.strokeStyle = hex(k ? o.c2 : o.c1, 0.3 * (1 - f) * (1 - f)); c.lineWidth = 2 + 6 * (1 - f); c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.stroke(); }
+      c.restore(); } }; },
+    // печать способности: два круга и знак по кругу, медленно вращается
+    sigil(o) { return { draw() { const cx = W / 2, cy = H * CY, R0 = Math.min(W, H) * 0.4, rot = tt * 0.06; c.save(); c.translate(cx, cy); c.globalCompositeOperation = 'lighter';
+      c.rotate(rot); c.strokeStyle = hex(o.c1, 0.22); c.lineWidth = 1.2; c.beginPath(); c.arc(0, 0, R0, 0, TAU); c.stroke(); c.beginPath(); c.arc(0, 0, R0 * 0.84, 0, TAU); c.stroke();
+      c.strokeStyle = hex(o.c2, 0.12); c.beginPath(); for (let i = 0; i < 6; i++) { const an = i * TAU / 6; c.moveTo(Math.cos(an) * R0 * 0.84, Math.sin(an) * R0 * 0.84); c.lineTo(Math.cos(an + TAU / 3) * R0 * 0.84, Math.sin(an + TAU / 3) * R0 * 0.84); } c.stroke();
+      c.fillStyle = hex(o.c2, 0.2 + 0.08 * Math.sin(tt * 1.4)); c.font = `600 ${Math.max(11, R0 * 0.075)}px Lora, serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+      for (let i = 0; i < 16; i++) { const an = i * TAU / 16; c.save(); c.rotate(an); c.fillText(o.ch, 0, -R0 * 0.92); c.restore(); }
+      c.rotate(-rot * 2.6); c.strokeStyle = hex(o.c1, 0.16); c.setLineDash([2, 7]); c.beginPath(); c.arc(0, 0, R0 * 1.12, 0, TAU); c.stroke();
+      c.restore(); } }; }
+  };
+  function extras(id) {
+    const k = tierOf(id), a = cur[1], b = cur[2], L = [], m = Q >= 1 ? 0.6 : 1;
+    const motes = (n, sh, tw) => ({ t: 'p', n: Math.round(n * m), shape: sh, col: [a, b, '#ffffff'], s: sh === 'star4' ? [1.5, 4] : [0.8, 2], vy: [-9, -2], vx: [-5, 5], sw: 8, a: [0.25, 0.85], tw });
+    L.push({ t: 'aura', c1: a, c2: b, a: { common: 0.08, rare: 0.1, epic: 0.12, legend: 0.15, event: 0.14, ability: 0.15 }[k], flick: k === 'event' });
+    if (Q >= 2) return L;   // «плавно» — только свечение
+    if (k === 'rare') L.push(motes(18, 'dot', 1.2));
+    const lb = Q >= 1;   // облегчённо — без лучей
+    if (k === 'epic') L.push(...(lb ? [] : [{ t: 'beams', col: a, a: 0.07, n: 7 }]), motes(22, 'star4', 1.4));
+    if (k === 'legend') L.push(...(lb ? [] : [{ t: 'beams', col: a, a: 0.08, n: 10, spin: 0.018 }]), { t: 'halo', c1: a, c2: b, n: 10 }, { t: 'wave', c1: a, c2: b, every: 5 }, motes(32, 'star4', 1.6));
+    if (k === 'event') L.push({ t: 'halo', c1: a, c2: b, n: 8 }, { t: 'wave', c1: a, c2: b, every: 6 }, { t: 'p', n: Math.round(40 * m), shape: 'ember', col: [a, b, '#ffd27a'], s: [1, 2.6], vy: [-60, -18], vx: [-10, 10], sw: 14, a: [0.4, 0.95], fade: 'up' });
+    if (k === 'ability') L.push({ t: 'sigil', c1: a, c2: b, ch: ABIL[id] }, { t: 'wave', c1: a, c2: b, every: 3.8 }, motes(24, 'star4', 1.5));
+    return L;
+  }
   function build(id) {
     cur = T[id] || T.classic; layers = [];
-    cur[5].forEach((o) => { if (o.t === 'p') layers.push(Particles(o)); else if (LIVE[o.t]) layers.push(LIVE[o.t](o)); });
+    const add = (o) => { if (o.t === 'p') layers.push(Particles(o)); else if (EX[o.t]) layers.push(EX[o.t](o)); else if (LIVE[o.t]) layers.push(LIVE[o.t](o)); };
+    extras(T[id] ? id : 'classic').filter((o) => o.t === 'aura').forEach(add);      // свечение — под сценой
+    cur[5].forEach(add);
+    extras(T[id] ? id : 'classic').filter((o) => o.t !== 'aura').forEach(add);      // остальное — поверх
     size(true);
   }
   // следим за кадрами: если устройство не успевает — облегчаем (только в «Авто»)
@@ -247,7 +306,7 @@
     const srt = iv.slice().sort((a, b) => a - b), med = srt[iv.length >> 1], lim = Math.max(med * 1.7, 24);
     const jank = iv.filter((x) => x > lim).length / iv.length; iv.length = 0;
     if ((jank > 0.18 || med > 40) && now - qStep > 3000) {
-      qStep = now; Q++; liteCls(); size(true);
+      qStep = now; Q++; liteCls(); if (curId) build(curId); else size(true);
       try { localStorage.setItem('ek_perfq', JSON.stringify({ q: Q, t: Date.now() })); } catch (e) {}
       if (Q >= 3) { run = false; draw(0); }
     }
@@ -324,7 +383,7 @@
       gfx = m === 'pretty' || m === 'smooth' ? m : 'auto';
       try { localStorage.setItem('ek_gfx', gfx); if (gfx !== 'auto') localStorage.removeItem('ek_perfq'); } catch (e) {}
       Q = gfx === 'pretty' ? 0 : gfx === 'smooth' ? 2 : (weak ? 1 : 0); iv.length = 0;
-      liteCls(); size(true); run = false; start();
+      liteCls(); if (curId) build(curId); else size(true); run = false; start();
     },
     get gfxMode() { return gfx; }, get quality() { return Q; },
     // на время рисования пальцем фон замирает — пальцу достаётся всё время устройства
