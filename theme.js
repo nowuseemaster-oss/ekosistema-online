@@ -240,40 +240,380 @@
     circuit: 3, lava: 3, crystal: 3, gold: 3, oracle: 3, storm: 3, chains: 3, angel: 3, reaper: 3, mirror: 3, lantern: 3, starfall: 3 };
   const ABIL = { hollow: '∅', dawn: '☼', prism: '◇', ledger: '¤', trade: '⇄', album: '❦', deja: '∞', calamity: '✠' };
   const tierOf = (id) => (/^hw/.test(id) ? 'event' : ABIL[id] ? 'ability' : ['', 'common', 'rare', 'epic'][RAR[id]] || 'legend');
-  const CY = 0.42;   // там, где на экране кубик
+  const CY = 0.42;
+  // точка, вокруг которой строится сцена: кубик на экране (если виден), иначе — центр. Следует за ним плавно.
+  let FX = 0, FY = 0, fT = -1, ftx = 0, fty = 0;
+  function focus(dt) {
+    if (!FX) { FX = W / 2; FY = H * CY; }
+    if (tt - fT > 0.25 || fT > tt) { fT = tt; ftx = W / 2; fty = H * CY; const e = document.querySelector('.card.big .d20'); if (e) { const r = e.getBoundingClientRect(); if (r.width && r.bottom > 0 && r.top < innerHeight) { ftx = r.left + r.width / 2; fty = r.top + r.height / 2; } } }
+    const k = dt ? Math.min(1, dt * 5) : 1; FX += (ftx - FX) * k; FY += (fty - FY) * k;
+  }
   const EX = {
     // дышащее свечение в двух цветах облика
     aura(o) { // градиент нарисован один раз в маленький холст, дальше только растягивается — дёшево
       const sp = document.createElement('canvas'); sp.width = sp.height = 128; const g = sp.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
       gr.addColorStop(0, hex(o.c1, 1)); gr.addColorStop(0.35, hex(o.c2, 0.45)); gr.addColorStop(1, hex(o.c2, 0)); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
-      return { draw() { const k = 0.8 + 0.2 * Math.sin(tt * 0.9) + (o.flick ? 0.08 * Math.sin(tt * 7.3) * Math.sin(tt * 2.9) : 0), cx = W / 2, cy = H * CY, r = Math.max(W, H) * 0.5;
+      return { draw() { const k = 0.8 + 0.2 * Math.sin(tt * 0.9) + (o.flick ? 0.08 * Math.sin(tt * 7.3) * Math.sin(tt * 2.9) : 0), cx = FX, cy = FY, r = Math.max(W, H) * 0.5;
         c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, o.a * k); c.drawImage(sp, cx - r, cy - r, r * 2, r * 2); c.restore(); } }; },
     // медленные лучи из центра: нарисованы один раз, дальше только поворачиваются
     beams(o) {
       const S = 512, sp = document.createElement('canvas'); sp.width = sp.height = S; const g = sp.getContext('2d'), gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
       gr.addColorStop(0, hex(o.col, 1)); gr.addColorStop(0.5, hex(o.col, 0.35)); gr.addColorStop(1, hex(o.col, 0)); g.fillStyle = gr; g.beginPath();
       for (let i = 0; i < o.n; i++) { const an = i * TAU / o.n, w = 0.045 + 0.03 * ((i * 7) % 3) / 2; g.moveTo(S / 2, S / 2); g.arc(S / 2, S / 2, S / 2, an - w, an + w); g.closePath(); } g.fill();
-      return { draw() { const cx = W / 2, cy = H * CY, L = Math.hypot(W, H) * 0.75;
+      return { draw() { const cx = FX, cy = FY, L = Math.hypot(W, H) * 0.75;
         c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = o.a * (0.75 + 0.25 * Math.sin(tt * 0.5)); c.translate(cx, cy); c.rotate(tt * (o.spin || 0.025)); c.drawImage(sp, -L, -L, L * 2, L * 2); c.restore(); } }; },
     // кольца-ореол с искрами на орбите
-    halo(o) { return { draw() { const cx = W / 2, cy = H * CY, R0 = Math.min(W, H) * 0.34, pul = 1 + 0.025 * Math.sin(tt * 1.2);
+    halo(o) { return { draw() { const cx = FX, cy = FY, R0 = Math.min(W, H) * 0.34, pul = 1 + 0.025 * Math.sin(tt * 1.2);
       c.save(); c.globalCompositeOperation = 'lighter'; c.lineWidth = 1.4;
       c.setLineDash([3, 9]); c.lineDashOffset = -tt * 12; c.strokeStyle = hex(o.c1, 0.32); c.beginPath(); c.arc(cx, cy, R0 * pul, 0, TAU); c.stroke();
       c.setLineDash([]); c.strokeStyle = hex(o.c2, 0.2); c.lineWidth = 1; for (let k = 0; k < 2; k++) { const a0 = tt * (k ? -0.35 : 0.22) + k; c.beginPath(); c.arc(cx, cy, R0 * (1.18 + k * 0.16) * pul, a0, a0 + Math.PI * 0.7); c.stroke(); c.beginPath(); c.arc(cx, cy, R0 * (1.18 + k * 0.16) * pul, a0 + Math.PI, a0 + Math.PI * 1.7); c.stroke(); }
       const n = o.n || 8; for (let i = 0; i < n; i++) { const an = tt * (0.25 + (i % 3) * 0.06) + i * TAU / n, rr = R0 * (1 + 0.18 * ((i % 3) / 2)), x = cx + Math.cos(an) * rr, y = cy + Math.sin(an) * rr, s = 2.2 + (i % 3); c.globalAlpha = 0.55 + 0.45 * Math.sin(tt * 2 + i); const g = glowSprite(i % 2 ? o.c1 : o.c2); c.drawImage(g, x - s * 3, y - s * 3, s * 6, s * 6); }
       c.restore(); } }; },
     // волна света расходится от кубика
-    wave(o) { return { draw() { const cx = W / 2, cy = H * CY, per = o.every || 4.5, R1 = Math.hypot(W, H) * 0.6; c.save(); c.globalCompositeOperation = 'lighter';
+    wave(o) { return { draw() { const cx = FX, cy = FY, per = o.every || 4.5, R1 = Math.hypot(W, H) * 0.6; c.save(); c.globalCompositeOperation = 'lighter';
       for (let k = 0; k < 2; k++) { const f = ((tt + k * per / 2) % per) / per, r = Math.min(W, H) * 0.12 + f * R1; c.strokeStyle = hex(k ? o.c2 : o.c1, 0.3 * (1 - f) * (1 - f)); c.lineWidth = 2 + 6 * (1 - f); c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.stroke(); }
       c.restore(); } }; },
     // печать способности: два круга и знак по кругу, медленно вращается
-    sigil(o) { return { draw() { const cx = W / 2, cy = H * CY, R0 = Math.min(W, H) * 0.4, rot = tt * 0.06; c.save(); c.translate(cx, cy); c.globalCompositeOperation = 'lighter';
+    sigil(o) { return { draw() { const cx = FX, cy = FY, R0 = Math.min(W, H) * 0.4, rot = tt * 0.06; c.save(); c.translate(cx, cy); c.globalCompositeOperation = 'lighter';
       c.rotate(rot); c.strokeStyle = hex(o.c1, 0.22); c.lineWidth = 1.2; c.beginPath(); c.arc(0, 0, R0, 0, TAU); c.stroke(); c.beginPath(); c.arc(0, 0, R0 * 0.84, 0, TAU); c.stroke();
       c.strokeStyle = hex(o.c2, 0.12); c.beginPath(); for (let i = 0; i < 6; i++) { const an = i * TAU / 6; c.moveTo(Math.cos(an) * R0 * 0.84, Math.sin(an) * R0 * 0.84); c.lineTo(Math.cos(an + TAU / 3) * R0 * 0.84, Math.sin(an + TAU / 3) * R0 * 0.84); } c.stroke();
       c.fillStyle = hex(o.c2, 0.2 + 0.08 * Math.sin(tt * 1.4)); c.font = `600 ${Math.max(11, R0 * 0.075)}px Lora, serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
       for (let i = 0; i < 16; i++) { const an = i * TAU / 16; c.save(); c.rotate(an); c.fillText(o.ch, 0, -R0 * 0.92); c.restore(); }
       c.rotate(-rot * 2.6); c.strokeStyle = hex(o.c1, 0.16); c.setLineDash([2, 7]); c.beginPath(); c.arc(0, 0, R0 * 1.12, 0, TAU); c.stroke();
       c.restore(); } }; }
+  };
+  // ---------- фирменные сцены редких обликов (легендарные, ивентовые, способности) ----------
+  //  У каждого — своя главная деталь. Дорогое (сложные формы, градиенты) рисуется один раз в спрайт,
+  //  в кадре — только растягивается и вращается; частиц немного, на слабых устройствах — ещё меньше.
+  const SPR = {};
+  function sprite(key, w, h, fn) {
+    w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h)); const k = key + ':' + w + 'x' + h;
+    if (SPR[k]) return SPR[k];
+    const s = document.createElement('canvas'); s.width = w; s.height = h; fn(s.getContext('2d'), w, h); return (SPR[k] = s);
+  }
+  const gl = (x, y, r, col, a) => { c.globalAlpha = Math.max(0, Math.min(1, a)); c.drawImage(glowSprite(col), x - r, y - r, r * 2, r * 2); };
+  const MN = () => Math.min(W, H);
+  // виньетка нужного цвета (один спрайт на весь экран)
+  const vig = (col, a) => { const s = sprite('vig' + col, 256, 256, (g) => { const gr = g.createRadialGradient(128, 128, 60, 128, 128, 182); gr.addColorStop(0, hex(col, 0)); gr.addColorStop(1, hex(col, 1)); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }); c.globalAlpha = a; c.drawImage(s, -W * 0.05, -H * 0.05, W * 1.1, H * 1.1); c.globalAlpha = 1; };
+  // веер лучей (спрайт), из точки
+  const fan = (key, col, n, spread, x, y, L, rot, a) => {
+    const s = sprite('fan' + key, 512, 512, (g) => { const gr = g.createRadialGradient(256, 256, 0, 256, 256, 256); gr.addColorStop(0, hex(col, 1)); gr.addColorStop(0.55, hex(col, 0.3)); gr.addColorStop(1, hex(col, 0)); g.fillStyle = gr; g.beginPath();
+      for (let i = 0; i < n; i++) { const an = -Math.PI / 2 + (n > 1 ? (i / (n - 1) - 0.5) * spread : 0), w = 0.025 + 0.025 * ((i * 7) % 3) / 2; g.moveTo(256, 256); g.arc(256, 256, 256, an - w, an + w); g.closePath(); } g.fill(); });
+    c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = a; c.translate(x, y); c.rotate(rot); c.drawImage(s, -L, -L, L * 2, L * 2); c.restore();
+  };
+  // яркая звезда с крестом-бликом
+  const flare = (x, y, s, col, a) => { if (a <= 0.02) return; gl(x, y, s * 3, col, a * 0.7); c.globalAlpha = a; const g1 = c.createLinearGradient(x - s * 9, 0, x + s * 9, 0); g1.addColorStop(0, hex(col, 0)); g1.addColorStop(0.5, '#ffffff'); g1.addColorStop(1, hex(col, 0)); c.fillStyle = g1; c.fillRect(x - s * 9, y - 0.7, s * 18, 1.4);
+    const g2 = c.createLinearGradient(0, y - s * 6, 0, y + s * 6); g2.addColorStop(0, hex(col, 0)); g2.addColorStop(0.5, '#ffffff'); g2.addColorStop(1, hex(col, 0)); c.fillStyle = g2; c.fillRect(x - 0.7, y - s * 6, 1.4, s * 12); c.globalAlpha = 1; };
+  const flares = (n, cols) => { const st = []; return { init() { st.length = 0; for (let i = 0; i < n; i++) st.push({ x: rnd(0.05, 0.95), y: rnd(0.05, 0.9), s: rnd(2, 4.5), ph: rnd(0, TAU), sp: rnd(0.4, 1.1), col: pick(cols) }); },
+    draw() { c.save(); c.globalCompositeOperation = 'lighter'; for (const q of st) { const f = Math.pow(0.5 + 0.5 * Math.sin(tt * q.sp + q.ph), 3); flare(q.x * W, q.y * H, q.s * (0.7 + 0.5 * f), q.col, 0.25 + 0.65 * f); } c.restore(); } }; };
+  // всё, что затягивает в центр по спирали (Пустота, Абсолют)
+  const swirl = (n, cols, o) => { const ps = []; const mk = (p, first) => { p.an = rnd(0, TAU); p.d = first ? rnd(0.15, 1) : rnd(0.9, 1.05); p.s = rnd(0.8, 2.4); p.w = rnd(0.12, 0.3); p.col = pick(cols); p.px = null; };
+    return { init() { ps.length = 0; for (let i = 0; i < n; i++) { const p = {}; mk(p, true); ps.push(p); } },
+      step(dt) { for (const p of ps) { p.d -= (0.05 + 0.3 * (1 - p.d) * (1 - p.d)) * dt; p.an += p.w * dt / Math.max(0.1, p.d) * (o.spin || 1); if (p.d < o.min) mk(p, false); } },
+      draw() { const cx = o.cy ? W / 2 : FX, cy = o.cy ? H * o.cy : FY, Rm = Math.hypot(W, H) * 0.55; c.save(); c.globalCompositeOperation = o.add ? 'lighter' : 'source-over'; c.lineCap = 'round';
+        for (const p of ps) { const r = p.d * Rm, x = cx + Math.cos(p.an) * r, y = cy + Math.sin(p.an) * r * (o.flat || 0.85), a = Math.min(1, (p.d - o.min) * 4) * Math.min(1, (1.05 - p.d) * 5) * (o.a || 0.8);
+          if (a > 0.02 && p.px != null && Math.abs(p.px - x) < 80) { c.globalAlpha = a; c.strokeStyle = p.col; c.lineWidth = p.s * (1.3 - p.d * 0.6); c.beginPath(); c.moveTo(p.px, p.py); c.lineTo(x, y); c.stroke(); } p.px = x; p.py = y; }
+        c.restore(); } }; };
+  // заготовка: живой слой по событию (каждые a…b секунд что-то происходит)
+  const every = (a, b) => { let next = rnd(a * 0.3, a); return () => (tt > next ? ((next = tt + rnd(a, b)), true) : false); };
+
+  const SIG = {
+    // ===== СПОСОБНОСТИ =====
+    // Пустота: дыра в реальности — край тлеет, пепел затягивает внутрь, мир «стирается» полосами
+    hollow(m) {
+      const sw = swirl(Math.round(110 * m), ['#e6e6f0', '#9a9aa8', '#ffffff'], { min: 0.1, a: 0.95, spin: 0.7, add: 1 }), bands = [], go = every(1.2, 3.2), shock = every(5, 9), sh = [], fr = [];
+      const mkF = (q, first) => { q.an = rnd(0, TAU); q.d = first ? rnd(0.45, 1) : 1.05; q.s = rnd(10, 26); q.r = rnd(0, TAU); q.vr = rnd(-1, 1); q.pts = Array.from({ length: 5 }, (_, i) => [Math.cos(i * TAU / 5 + rnd(-0.4, 0.4)) * rnd(0.5, 1), Math.sin(i * TAU / 5 + rnd(-0.4, 0.4)) * rnd(0.5, 1)]); q.col = pick(['#3a4a6a', '#5a4a3a', '#3a5a4a', '#4a4a5a']); };
+      return { init() { sw.init(); fr.length = 0; for (let i = 0; i < Math.round(12 * m); i++) { const q = {}; mkF(q, true); fr.push(q); } },
+        step(dt) { sw.step(dt); for (const q of fr) { q.d -= dt * 0.035 * (1.4 - q.d); q.r += q.vr * dt; q.an += dt * 0.05 / Math.max(0.3, q.d); if (q.d < 0.32) mkF(q, false); } },
+        draw() {
+          const cx = FX, cy = FY, R = MN() * 0.3 * (1 + 0.05 * Math.sin(tt * 0.8));
+          c.save();
+          const gr = c.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 1.25); gr.addColorStop(0, 'rgba(0,0,0,.95)'); gr.addColorStop(0.75, 'rgba(0,0,0,.8)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gr; c.fillRect(cx - R * 1.3, cy - R * 1.3, R * 2.6, R * 2.6);
+          // огромный ∅ медленно дышит и вращается
+          const S = MN() * 1.15, gs = sprite('hollowG', S, S, (g, w) => { g.strokeStyle = 'rgba(235,235,250,1)'; g.lineWidth = 3; g.font = `300 ${w * 0.9}px Lora, serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeText('∅', w / 2, w / 2); });
+          c.save(); c.translate(cx, cy); c.rotate(tt * 0.03); const z = 1 + 0.05 * Math.sin(tt * 0.5); c.scale(z, z); c.globalAlpha = 0.28; c.drawImage(gs, -S / 2, -S / 2); c.rotate(-tt * 0.07); c.globalAlpha = 0.09; c.drawImage(gs, -S * 0.6, -S * 0.6, S * 1.2, S * 1.2); c.restore();
+          // осколки мира плывут к пустоте и растворяются
+          const Rm = Math.hypot(W, H) * 0.5; for (const q of fr) { const x = cx + Math.cos(q.an) * q.d * Rm, y = cy + Math.sin(q.an) * q.d * Rm * 0.85, a = Math.min(1, (q.d - 0.32) * 3) * 0.75, z = 0.4 + q.d * 0.6;
+            c.save(); c.translate(x, y); c.rotate(q.r); c.scale(q.s * z, q.s * z); c.globalAlpha = a; c.fillStyle = q.col; c.beginPath(); q.pts.forEach(([px, py], i) => (i ? c.lineTo(px, py) : c.moveTo(px, py))); c.closePath(); c.fill(); c.lineWidth = 1.2 / (q.s * z); c.strokeStyle = '#e8e8f4'; c.stroke(); c.restore(); }
+          c.globalCompositeOperation = 'lighter';
+          // ударная волна: пустота «вдыхает» и выбрасывает белое кольцо
+          if (shock()) sh.push(tt); for (let i = sh.length - 1; i >= 0; i--) { const f = (tt - sh[i]) / 1.6; if (f > 1) { sh.splice(i, 1); continue; } c.strokeStyle = `rgba(240,240,255,${0.7 * (1 - f)})`; c.lineWidth = 2 + 10 * (1 - f); c.beginPath(); c.arc(cx, cy, R * (1 + f * 3), 0, TAU); c.stroke(); gl(cx, cy, R * 1.3, '#ffffff', 0.25 * (1 - f) * (1 - f)); c.globalAlpha = 1; }
+          // тлеющий рваный край
+          c.lineWidth = 2.4; gl(cx, cy - R, R * 0.5, '#e6e6f0', 0.08); for (let i = 0; i < 28; i++) { const a0 = i * TAU / 28 + tt * 0.12, f = 0.5 + 0.5 * Math.sin(tt * 2.7 + i * 2.3); c.strokeStyle = `rgba(235,235,250,${0.2 + 0.75 * f * f})`; c.beginPath(); c.arc(cx, cy, R * (1 + 0.04 * Math.sin(i * 5 + tt)), a0, a0 + TAU / 28 * 0.75); c.stroke(); if (f > 0.9) gl(cx + Math.cos(a0) * R, cy + Math.sin(a0) * R, 14, '#ffffff', 0.5); } c.globalAlpha = 1;
+          // кольца-эхо уходят внутрь
+          for (let k = 0; k < 4; k++) { const f = (tt * 0.22 + k / 4) % 1; c.strokeStyle = `rgba(210,210,230,${0.45 * f * f})`; c.lineWidth = 1.4; c.beginPath(); c.arc(cx, cy, R * (1 + (1 - f) * 2.2), 0, TAU); c.stroke(); }
+          c.restore();
+          sw.draw();
+          // мир стирается полосами
+          if (go()) { const n = 1 + ((Math.random() * 3) | 0); for (let i = 0; i < n; i++) bands.push({ y: rnd(0, H), h: rnd(2, 28), t: tt, life: rnd(0.1, 0.32), dx: rnd(-40, 40) }); }
+          for (let i = bands.length - 1; i >= 0; i--) { const b = bands[i]; if (tt - b.t > b.life) { bands.splice(i, 1); continue; } c.fillStyle = hex(cur[3], 0.9); c.fillRect(0, b.y, W, b.h); c.fillStyle = 'rgba(240,240,255,.55)'; c.fillRect(b.dx, b.y, W, 1); c.fillRect(-b.dx, b.y + b.h, W, 1); }
+        } };
+    },
+    // Восход: веер лучей от солнца, подсвеченные облака, птицы на фоне солнца
+    dawn(m) {
+      const cl = [], birds = [], go = every(6, 11);
+      return { init() { cl.length = 0; for (let i = 0; i < 5; i++) cl.push({ x: rnd(0, 1), y: rnd(0.45, 0.85), w: rnd(0.25, 0.45), v: rnd(0.004, 0.01) * (i % 2 ? 1 : -1) }); },
+        step(dt) { for (const q of cl) { q.x += q.v * dt; if (q.x > 1.3) q.x = -0.3; if (q.x < -0.3) q.x = 1.3; } for (const b of birds) { b.x += b.v * dt; } },
+        draw() {
+          const cx = W / 2, sy = H * 1.02, L = Math.hypot(W, H) * 1.05;
+          fan('dawn', '#ffc070', 15, 2.7, cx, sy, L, Math.sin(tt * 0.07) * 0.12, 0.16 + 0.04 * Math.sin(tt * 0.5));
+          c.save(); c.globalCompositeOperation = 'lighter';
+          for (const q of cl) { const x = q.x * W, y = q.y * H, w = q.w * W; for (let k = -2; k <= 2; k++) { c.save(); c.translate(x + k * w * 0.22, y + Math.abs(k) * 6); c.scale(1, 0.32); gl(0, 0, w * 0.32, k % 2 ? '#ff9a6a' : '#ffc890', 0.16 * (1 - q.y * 0.5)); c.restore(); } }
+          c.restore();
+          if (go()) { const n = 3 + ((Math.random() * 4) | 0), y0 = rnd(0.5, 0.75) * H, d = Math.random() < 0.5 ? 1 : -1; for (let i = 0; i < n; i++) birds.push({ x: d > 0 ? -40 - i * 26 : W + 40 + i * 26, y: y0 + rnd(-20, 20) + Math.abs(i - n / 2) * 8, v: d * rnd(55, 70), s: rnd(5, 8), ph: rnd(0, TAU) }); }
+          c.strokeStyle = 'rgba(40,14,12,.75)'; c.lineWidth = 1.6; c.lineCap = 'round';
+          for (let i = birds.length - 1; i >= 0; i--) { const b = birds[i]; if (b.x < -100 || b.x > W + 100) { birds.splice(i, 1); continue; } const f = Math.sin(tt * 7 + b.ph) * 0.6; c.beginPath(); c.moveTo(b.x - b.s, b.y - b.s * f); c.quadraticCurveTo(b.x - b.s * 0.4, b.y - b.s * 0.3, b.x, b.y); c.quadraticCurveTo(b.x + b.s * 0.4, b.y - b.s * 0.3, b.x + b.s, b.y - b.s * f); c.stroke(); }
+        } };
+    },
+    // Иллюзия: призма в центре раскладывает белый луч в радугу, двоится в цветах
+    prism() {
+      const sp = []; return {
+        init() { sp.length = 0; for (let i = 0; i < 26; i++) sp.push({ t: rnd(0, 1), k: (Math.random() * 7) | 0, v: rnd(0.08, 0.2) }); },
+        step(dt) { for (const q of sp) { q.t += q.v * dt; if (q.t > 1) { q.t = 0; q.k = (Math.random() * 7) | 0; } } },
+        draw() {
+          const cx = FX, cy = FY, s = MN() * 0.13, wob = Math.sin(tt * 0.4) * 0.08, COL = ['255,70,90', '255,150,60', '255,230,80', '80,255,140', '70,200,255', '90,110,255', '190,90,255'];
+          const tri = (dx, dy) => { c.beginPath(); for (let i = 0; i < 3; i++) { const an = -Math.PI / 2 + i * TAU / 3 + wob; c.lineTo(cx + dx + Math.cos(an) * s, cy + dy + Math.sin(an) * s); } c.closePath(); };
+          c.save(); c.globalCompositeOperation = 'lighter';
+          // белый луч слева
+          const ly = cy + Math.sin(tt * 0.3) * 8, gin = c.createLinearGradient(0, 0, cx, 0); gin.addColorStop(0, 'rgba(255,255,255,0)'); gin.addColorStop(1, 'rgba(255,255,255,.22)'); c.fillStyle = gin; c.beginPath(); c.moveTo(0, ly - 3); c.lineTo(cx - s * 0.45, cy - 2); c.lineTo(cx - s * 0.45, cy + 4); c.lineTo(0, ly + 3); c.fill();
+          // радужный веер вправо
+          for (let i = 0; i < 7; i++) { const a0 = -0.33 + i * 0.095 + Math.sin(tt * 0.5 + i) * 0.01, a1 = a0 + 0.09, Lr = W; const g = c.createLinearGradient(cx, 0, W, 0); g.addColorStop(0, `rgba(${COL[i]},.26)`); g.addColorStop(1, `rgba(${COL[i]},0)`); c.fillStyle = g; c.beginPath(); c.moveTo(cx + s * 0.4, cy); c.lineTo(cx + Math.cos(a0) * Lr, cy + Math.sin(a0) * Lr); c.lineTo(cx + Math.cos(a1) * Lr, cy + Math.sin(a1) * Lr); c.closePath(); c.fill(); }
+          // искры летят по радуге
+          for (const q of sp) { const an = -0.33 + q.k * 0.095 + 0.045, r = s * 0.5 + q.t * W * 0.55; gl(cx + Math.cos(an) * r, cy + Math.sin(an) * r, 6, '#ffffff', 0.5 * (1 - q.t)); }
+          c.globalAlpha = 1;
+          // призма и её цветные двойники
+          c.lineWidth = 1.4; c.strokeStyle = 'rgba(255,60,110,.35)'; tri(-4 - Math.sin(tt * 3) * 2, 0); c.stroke(); c.strokeStyle = 'rgba(60,220,255,.35)'; tri(4 + Math.sin(tt * 3) * 2, 0); c.stroke();
+          c.fillStyle = 'rgba(255,255,255,.06)'; tri(0, 0); c.fill(); c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 1.6; c.stroke();
+          c.restore();
+        } };
+    },
+    // Долг: бегущие столбцы цифр книги долгов, огромная монета ¤ с бликом
+    ledger(m) {
+      const cols = [];
+      return { init() { cols.length = 0; const n = Math.max(4, Math.round(W / 170)); for (let i = 0; i < n; i++) cols.push({ x: (i + 0.5) * W / n + rnd(-20, 20), v: rnd(14, 30) * (i % 2 ? 1 : -1), o: rnd(0, 1000) }); },
+        step(dt) { for (const q of cols) q.o += q.v * dt; },
+        draw() {
+          const col = sprite('ledgerCol', 120, 1400, (g, w, h) => { g.fillStyle = '#ffd56a'; g.font = '600 15px ui-monospace, monospace'; g.textBaseline = 'top'; let seed = 3; const r = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280); for (let y = 0; y < h; y += 28) { const v = String(Math.floor(r() * 99999)).padStart(5, '0'); g.globalAlpha = 0.5 + r() * 0.5; g.fillText((r() < 0.5 ? '−' : '+') + v.slice(0, 2) + ' ' + v.slice(2) + (r() < 0.3 ? ' ¤' : ''), 6, y); } });
+          c.save(); c.globalAlpha = 0.13; for (const q of cols) { const y = ((q.o % 1400) + 1400) % 1400; c.drawImage(col, q.x - 60, y - 1400); c.drawImage(col, q.x - 60, y); if (y + 1400 < H) c.drawImage(col, q.x - 60, y + 1400); } c.restore();
+          // монета-эмблема
+          const cx = FX, cy = FY, R = MN() * 0.26, sc = Math.cos(tt * 0.45);
+          c.save(); c.translate(cx, cy); c.scale(Math.max(0.08, Math.abs(sc)), 1); c.globalCompositeOperation = 'lighter';
+          c.strokeStyle = 'rgba(255,213,106,.35)'; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.stroke(); c.lineWidth = 1; c.beginPath(); c.arc(0, 0, R * 0.86, 0, TAU); c.stroke();
+          for (let i = 0; i < 48; i++) { const an = i * TAU / 48; c.beginPath(); c.moveTo(Math.cos(an) * R * 0.9, Math.sin(an) * R * 0.9); c.lineTo(Math.cos(an) * R * 0.96, Math.sin(an) * R * 0.96); c.stroke(); }
+          c.fillStyle = 'rgba(255,213,106,.22)'; c.font = `600 ${R * 1.1}px Lora, serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('¤', 0, R * 0.04);
+          // блик пробегает по монете
+          const bx = ((tt * 0.35) % 1.6 - 0.8) * R * 2.4; const gb = c.createLinearGradient(bx - R * 0.3, 0, bx + R * 0.3, 0); gb.addColorStop(0, 'rgba(255,255,255,0)'); gb.addColorStop(0.5, 'rgba(255,248,220,.22)'); gb.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gb; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.fill();
+          c.restore();
+        } };
+    },
+    // Бартер: два огня меняются местами по восьмёрке, оставляя хвосты; вокруг — кольцо стрелок обмена
+    trade() {
+      const tr = [[], []]; let lastX = 0;
+      return { draw() {
+        const cx = FX, cy = FY, A = Math.min(W * 0.46, MN() * 0.62), t = tt * 0.55;
+        const P = (ph) => { const s = Math.sin(t + ph), q = 1 + s * s; return [cx + A * Math.cos(t + ph) / q, cy + A * s * Math.cos(t + ph) / q]; };
+        const a = P(0), b = P(Math.PI); tr[0].push(a); tr[1].push(b); if (tr[0].length > 46) { tr[0].shift(); tr[1].shift(); }
+        if (Math.sign(a[0] - cx) !== Math.sign(lastX) && Math.abs(a[0] - cx) < A * 0.3) burst(cx, cy, { n: 16, power: 170, ring: false, cols: ['#ffd08a', '#8ad0ff', '#ffffff'] }); lastX = a[0] - cx;
+        c.save(); c.globalCompositeOperation = 'lighter';
+        c.strokeStyle = 'rgba(255,255,255,.07)'; c.lineWidth = 1; c.beginPath(); for (let k = 0; k <= 80; k++) { const tt2 = k / 80 * TAU, s = Math.sin(tt2), q = 1 + s * s; c.lineTo(cx + A * Math.cos(tt2) / q, cy + A * s * Math.cos(tt2) / q); } c.stroke();
+        [['#ffd08a', tr[0]], ['#8ad0ff', tr[1]]].forEach(([col, T]) => { T.forEach(([x, y], i) => gl(x, y, 3 + i * 0.35, col, (i / T.length) * 0.5)); const [x, y] = T[T.length - 1]; gl(x, y, 26, col, 0.9); gl(x, y, 8, '#ffffff', 0.9); });
+        c.globalAlpha = 1;
+        c.translate(cx, cy); c.rotate(tt * 0.08); c.fillStyle = 'rgba(255,220,160,.22)'; c.font = `600 ${Math.max(14, MN() * 0.035)}px Lora, serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+        for (let i = 0; i < 14; i++) { c.save(); c.rotate(i * TAU / 14); c.fillText('⇄', 0, -MN() * 0.42); c.restore(); }
+        c.restore();
+      } };
+    },
+    // Дежавю: часы идут назад, за стрелками тянется эхо; по знаку ∞ бежит огонёк; время иногда «отматывается»
+    deja() {
+      const tr = []; let rw = 0, ph = 0; const go = every(7, 12);
+      return { step(dt) { if (go()) rw = 1.1; rw = Math.max(0, rw - dt); ph += dt * (rw > 0 ? -9 : -0.6); },
+        draw() {
+          const cx = FX, cy = FY, R = MN() * 0.44, col = '255,216,160';
+          c.save(); c.globalCompositeOperation = 'lighter'; c.translate(cx, cy);
+          c.strokeStyle = `rgba(${col},.22)`; c.lineWidth = 1.5; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.stroke(); c.beginPath(); c.arc(0, 0, R * 1.07, 0, TAU); c.stroke();
+          for (let i = 0; i < 60; i++) { const an = i * TAU / 60, l = i % 5 ? 0.03 : 0.08; c.lineWidth = i % 5 ? 1 : 2; c.beginPath(); c.moveTo(Math.cos(an) * R * (1 - l), Math.sin(an) * R * (1 - l)); c.lineTo(Math.cos(an) * R, Math.sin(an) * R); c.stroke(); }
+          c.fillStyle = `rgba(${col},.25)`; c.font = `600 ${R * 0.11}px Lora, serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; ['XII', 'III', 'VI', 'IX'].forEach((t, i) => { const an = -Math.PI / 2 + i * Math.PI / 2; c.fillText(t, Math.cos(an) * R * 0.82, Math.sin(an) * R * 0.82); });
+          c.lineCap = 'round';
+          for (let k = 5; k >= 0; k--) { const p2 = ph + k * (rw > 0 ? 0.35 : 0.05), a = k ? 0.12 * (1 - k / 6) : 0.6; c.strokeStyle = `rgba(${col},${a})`; c.lineWidth = 3; const h = p2 * 0.2, mm = p2 * 2.4; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.sin(h) * R * 0.5, -Math.cos(h) * R * 0.5); c.stroke(); c.lineWidth = 2; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.sin(mm) * R * 0.78, -Math.cos(mm) * R * 0.78); c.stroke(); }
+          c.restore();
+          // огонёк по ∞
+          const A = R * 1.25, t = -tt * 0.7, s = Math.sin(t), q = 1 + s * s, x = cx + A * Math.cos(t) / q, y = Math.min(H * 0.85, cy + R * 1.15) + A * 0.35 * s * Math.cos(t) / q; tr.push([x, y]); if (tr.length > 40) tr.shift();
+          c.save(); c.globalCompositeOperation = 'lighter'; tr.forEach(([px, py], i) => gl(px, py, 3 + i * 0.3, '#ff8aa0', (i / tr.length) * 0.45)); gl(x, y, 16, '#ffd8a0', 0.9); c.restore();
+          if (rw > 0) { c.fillStyle = `rgba(${col},${0.06 * rw})`; for (let i = 0; i < 6; i++) c.fillRect(0, rnd(0, H), W, rnd(1, 4)); c.fillStyle = `rgba(255,240,210,${0.7 * Math.min(1, rw)})`; c.font = '700 13px ui-monospace, monospace'; c.fillText('◀◀ REW', 18, 70); }
+          c.globalAlpha = 1;
+        } };
+    },
+    // Ностальгия: тёплые огни боке, царапины плёнки, мерцание проектора, сепия по краям
+    album(m) {
+      const bk = [];
+      return { init() { bk.length = 0; for (let i = 0; i < Math.round(16 * m); i++) bk.push({ x: rnd(0, 1), y: rnd(0, 1), r: rnd(24, 90), v: rnd(-0.006, -0.002), dx: rnd(-0.003, 0.003), col: pick(['#ffb070', '#ffd0a0', '#ff9a8a', '#ffe0b0']), ph: rnd(0, TAU) }); },
+        step(dt) { for (const q of bk) { q.y += q.v * dt; q.x += q.dx * dt; if (q.y < -0.15) { q.y = 1.15; q.x = rnd(0, 1); } } },
+        draw() {
+          c.save(); c.globalCompositeOperation = 'lighter';
+          for (const q of bk) { gl(q.x * W, q.y * H, q.r, q.col, 0.17 + 0.09 * Math.sin(tt * 0.7 + q.ph)); c.globalAlpha = 0.12; c.strokeStyle = q.col; c.lineWidth = 1; c.beginPath(); c.arc(q.x * W, q.y * H, q.r * 0.42, 0, TAU); c.stroke(); }
+          c.globalAlpha = 0.02 + Math.random() * 0.025; c.fillStyle = '#ffe0b0'; c.fillRect(0, 0, W, H);
+          c.restore();
+          if (Math.random() < 0.35) { c.fillStyle = 'rgba(255,240,220,.18)'; const x = rnd(0, W); c.fillRect(x, 0, 1, H); }
+          if (Math.random() < 0.1) { c.fillStyle = 'rgba(30,18,10,.25)'; c.fillRect(rnd(0, W), 0, 1.5, H); }
+          vig('#1c0e06', 0.6);
+        } };
+    },
+    // Каламити: алые трещины бегут от краёв к центру, сердцебиение красной виньеткой
+    calamity() {
+      const cr = [], go = every(2, 4.5);
+      const mk = () => { const side = (Math.random() * 4) | 0, x = side === 0 ? 0 : side === 1 ? W : rnd(0, W), y = side === 2 ? 0 : side === 3 ? H : rnd(0, H); const pts = [[x, y]]; let px = x, py = y; const tx = W / 2, ty = H * CY; for (let k = 0; k < 14; k++) { const an = Math.atan2(ty - py, tx - px) + rnd(-0.7, 0.7), l = rnd(20, 50); px += Math.cos(an) * l; py += Math.sin(an) * l; pts.push([px, py]); } const br = []; for (let k = 3; k < pts.length - 2; k += 3) { const [bx, by] = pts[k], an = rnd(0, TAU), l = rnd(20, 60); br.push([[bx, by], [bx + Math.cos(an) * l, by + Math.sin(an) * l], [bx + Math.cos(an + 0.4) * l * 1.6, by + Math.sin(an + 0.4) * l * 1.6]]); } return { pts, br, t: tt }; };
+      const line = (P, n) => { c.beginPath(); P.slice(0, n).forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); };
+      return { draw() {
+        if (go()) cr.push(mk());
+        c.save(); c.globalCompositeOperation = 'lighter'; c.lineJoin = 'round';
+        for (let i = cr.length - 1; i >= 0; i--) { const q = cr[i], age = tt - q.t; if (age > 2.4) { cr.splice(i, 1); continue; } const n = Math.ceil(Math.min(1, age / 0.45) * q.pts.length), a = age < 0.6 ? 1 : 1 - (age - 0.6) / 1.8;
+          c.strokeStyle = `rgba(255,30,50,${0.25 * a})`; c.lineWidth = 7; line(q.pts, n); c.strokeStyle = `rgba(255,120,120,${0.8 * a})`; c.lineWidth = 1.4; line(q.pts, n);
+          q.br.forEach((b, k) => { if ((k + 1) * 3 < n) { c.strokeStyle = `rgba(255,60,70,${0.5 * a})`; c.lineWidth = 1; line(b, 3); } }); }
+        c.restore();
+        const hb = (tt % 1.6), beat = Math.exp(-Math.pow((hb - 0.1) * 9, 2)) + 0.7 * Math.exp(-Math.pow((hb - 0.38) * 9, 2));
+        c.save(); c.globalCompositeOperation = 'lighter'; vig('#ff1020', 0.08 + 0.22 * beat); c.restore();
+      } };
+    },
+
+    // ===== ЛЕГЕНДАРНЫЕ =====
+    star() { return flares(7, ['#ffe8a0', '#a8bcff', '#ffffff']); },
+    nebula() { return flares(5, ['#ffa0e4', '#9ad8ff', '#ffffff']); },
+    // Радуга: огромная дуга радуги переливается, по ней бегут искры
+    rainbow() { return { draw() {
+      const cx = W / 2, cy = H * 1.15, R = Math.max(W * 0.62, H * 0.75), CL = ['255,60,80', '255,150,50', '255,235,80', '80,240,120', '60,190,255', '90,100,255', '190,80,255'];
+      c.save(); c.globalCompositeOperation = 'lighter'; c.lineWidth = Math.max(8, R * 0.022);
+      CL.forEach((rgb, i) => { c.strokeStyle = `rgba(${rgb},${0.1 + 0.04 * Math.sin(tt * 1.2 - i * 0.6)})`; c.beginPath(); c.arc(cx, cy, R - i * c.lineWidth, Math.PI * 1.05, Math.PI * 1.95); c.stroke(); });
+      for (let k = 0; k < 6; k++) { const an = Math.PI * 1.05 + (((tt * 0.06 + k / 6) % 1) * Math.PI * 0.9), r = R - ((k * 2) % 7) * c.lineWidth; gl(cx + Math.cos(an) * r, cy + Math.sin(an) * r, 10, '#ffffff', 0.7); }
+      c.restore(); } }; },
+    // Адский: под кубиком — печать из огня, снизу бьют огненные фонтаны
+    hell() { const go = every(1.6, 3.2); return { draw() {
+      if (go()) { const x = rnd(0.1, 0.9) * W; for (let k = 0; k < 3; k++) burst(x + rnd(-14, 14), H + 10, { n: 22, power: 520, ring: false, cols: ['#ffb347', '#ff5a1a', '#ffd27a'] }); }
+      const cx = W / 2, cy = H * 0.86, R = MN() * 0.42; c.save(); c.globalCompositeOperation = 'lighter'; c.translate(cx, cy); c.scale(1, 0.28); c.rotate(tt * 0.1);
+      const a = 0.22 + 0.08 * Math.sin(tt * 2); c.strokeStyle = `rgba(255,80,30,${a})`; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.stroke(); c.lineWidth = 1.5; c.beginPath(); c.arc(0, 0, R * 0.9, 0, TAU); c.stroke();
+      c.beginPath(); for (let i = 0; i <= 5; i++) { const an = -Math.PI / 2 + i * TAU * 2 / 5; c.lineTo(Math.cos(an) * R * 0.9, Math.sin(an) * R * 0.9); } c.stroke();
+      c.restore(); gl(cx, cy, R * 0.9, '#ff4a0a', 0.18); c.globalAlpha = 1; } }; },
+    // Серафим: огненные колёса с глазами вращаются вокруг центра (как у библейских ангелов)
+    seraph() { return { draw() {
+      const cx = FX, cy = FY, R = MN() * 0.44;
+      c.save(); c.globalCompositeOperation = 'lighter'; gl(cx, cy, R * 0.9, '#fff2c8', 0.22);
+      [[0.9, 0.3, 0.6], [1.15, -0.22, 2.1]].forEach(([k, sp, tilt], w) => { const rr = R * k, ry = Math.abs(Math.cos(tt * sp)) * rr * 0.9 + rr * 0.1; c.save(); c.translate(cx, cy); c.rotate(tilt + tt * 0.05 * (w ? -1 : 1));
+        c.strokeStyle = 'rgba(255,225,150,.7)'; c.lineWidth = 2.6; c.beginPath(); c.ellipse(0, 0, rr, ry, 0, 0, TAU); c.stroke(); c.lineWidth = 1; c.strokeStyle = 'rgba(255,240,200,.25)'; c.beginPath(); c.ellipse(0, 0, rr * 0.93, ry * 0.93, 0, 0, TAU); c.stroke();
+        for (let i = 0; i < 9; i++) { const an = i * TAU / 9 + tt * sp * 0.7, ex = Math.cos(an) * rr, ey = Math.sin(an) * ry, blink = Math.abs(Math.sin(tt * 0.5 + i * 1.3)) > 0.985 ? 0.15 : 1, es = Math.max(6, R * 0.045);
+          c.save(); c.translate(ex, ey); c.fillStyle = 'rgba(255,240,210,.8)'; c.beginPath(); c.moveTo(-es, 0); c.quadraticCurveTo(0, -es * 0.8 * blink, es, 0); c.quadraticCurveTo(0, es * 0.8 * blink, -es, 0); c.fill(); c.fillStyle = 'rgba(120,80,20,.9)'; c.beginPath(); c.arc(0, 0, es * 0.32 * blink, 0, TAU); c.fill(); c.restore(); }
+        c.restore(); });
+      c.restore(); } }; },
+    // Бездна: падение в глубину — кольца уходят вниз, сверху лучи света, поле-занавес мерцает
+    abyss() { return { draw() {
+      const cx = W / 2, cy = H * 0.58, Rm = Math.hypot(W, H) * 0.7;
+      c.save(); c.globalCompositeOperation = 'lighter';
+      for (let k = 0; k < 9; k++) { const f = 1 - ((tt * 0.09 + k / 9) % 1), r = f * f * Rm; if (r < 6) continue; c.strokeStyle = `rgba(80,220,255,${0.3 * (1 - f) * Math.min(1, f * 4)})`; c.lineWidth = 1 + f * 2; c.beginPath(); c.ellipse(cx, cy + (1 - f) * 20, r, r * 0.55, 0, 0, TAU); c.stroke(); }
+      for (let i = 0; i < 5; i++) { const x = (0.15 + i * 0.18 + Math.sin(tt * 0.15 + i) * 0.03) * W, g = c.createLinearGradient(0, 0, 0, H * 0.8); g.addColorStop(0, 'rgba(160,240,255,.13)'); g.addColorStop(1, 'rgba(160,240,255,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(x - 18, 0); c.lineTo(x + 18, 0); c.lineTo(x + 60, H * 0.8); c.lineTo(x - 60, H * 0.8); c.closePath(); c.fill(); }
+      const fy = H * 0.12; c.strokeStyle = 'rgba(127,232,255,.15)'; c.lineWidth = 1; for (let k = 0; k < 3; k++) { c.beginPath(); for (let x = 0; x <= W; x += 16) c.lineTo(x, fy + k * 10 + Math.sin(x / 60 + tt * 1.5 + k) * 6); c.stroke(); }
+      c.restore(); } }; },
+    // Андромеда: ядро галактики вспыхивает, звёзды стягиваются к нему по спирали
+    andromeda(m) { const sw = swirl(Math.round(60 * m), ['#ff8ae4', '#7ae0ff', '#ffffff'], { min: 0.08, a: 0.7, add: 1, cy: 0.4, flat: 0.45, spin: 0.6 });
+      return { init: sw.init, step: sw.step, draw() { sw.draw(); c.save(); c.globalCompositeOperation = 'lighter'; const f = 0.6 + 0.4 * Math.sin(tt * 1.1); flare(W / 2, H * 0.4, 6 * f + 3, '#ffd0f4', 0.7 + 0.3 * f); c.restore(); } }; },
+    // Падающая звезда: раз в несколько секунд через весь экран медленно летит огромная комета с хвостом
+    comet() { let cm = null; const go = every(7, 12); return {
+      step(dt) { if (cm) { cm.x += cm.vx * dt; cm.y += cm.vy * dt; if (cm.x < -400 || cm.x > W + 400 || cm.y > H + 200) cm = null; } },
+      draw() {
+      if (!cm && go()) { const d = Math.random() < 0.5 ? 1 : -1; cm = { x: d > 0 ? -100 : W + 100, y: rnd(0.05, 0.3) * H, vx: d * rnd(180, 260), vy: rnd(50, 90) }; }
+      if (!cm) return;
+      const L = 340, an = Math.atan2(cm.vy, cm.vx); c.save(); c.globalCompositeOperation = 'lighter'; c.translate(cm.x, cm.y); c.rotate(an);
+      const g = c.createLinearGradient(-L, 0, 0, 0); g.addColorStop(0, 'rgba(160,210,255,0)'); g.addColorStop(1, 'rgba(220,240,255,.55)'); c.fillStyle = g; c.beginPath(); c.moveTo(0, -7); c.lineTo(-L, -26); c.lineTo(-L, 26); c.lineTo(0, 7); c.fill();
+      for (let k = 1; k < 9; k++) gl(-k * L / 9 + Math.sin(tt * 8 + k) * 2, Math.sin(k * 3 + tt * 5) * 6, 10 + k * 2, k % 2 ? '#a0d0ff' : '#ffd0a0', 0.35 * (1 - k / 9));
+      gl(0, 0, 40, '#cfe8ff', 0.9); gl(0, 0, 10, '#ffffff', 1); c.restore(); c.globalAlpha = 1; } }; },
+    // Аметист: друзы кристаллов растут из нижних углов, по граням пробегают блики
+    amethyst() { const gl2 = []; return { draw() {
+      const S = Math.min(W, H) * 0.42, spr = sprite('ameth', S, S, (g, w) => { let seed = 11; const r = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280); for (let i = 0; i < 9; i++) { const x = w * (0.1 + r() * 0.6), hh = w * (0.3 + r() * 0.55), ww = w * (0.07 + r() * 0.07), an = (r() - 0.35) * 0.9; g.save(); g.translate(x, w); g.rotate(an); const gr = g.createLinearGradient(-ww, 0, ww, 0); gr.addColorStop(0, '#3a1458'); gr.addColorStop(0.45, '#a060ff'); gr.addColorStop(0.55, '#dcaaff'); gr.addColorStop(1, '#4a1a70'); g.fillStyle = gr; g.globalAlpha = 0.75; g.beginPath(); g.moveTo(-ww, 0); g.lineTo(-ww, -hh); g.lineTo(0, -hh - ww * 1.6); g.lineTo(ww, -hh); g.lineTo(ww, 0); g.closePath(); g.fill(); g.globalAlpha = 1; g.strokeStyle = 'rgba(240,210,255,.6)'; g.lineWidth = 1; g.stroke(); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -hh - ww * 1.6); g.stroke(); g.restore(); } });
+      c.save(); gl(S * 0.35, H, S * 0.7, '#a060ff', 0.25 + 0.1 * Math.sin(tt)); gl(W - S * 0.35, H, S * 0.7, '#a060ff', 0.25 + 0.1 * Math.sin(tt + 2)); c.globalAlpha = 0.7; c.drawImage(spr, -S * 0.1, H - S); c.translate(W + S * 0.1, H - S); c.scale(-1, 1); c.drawImage(spr, 0, 0); c.restore();
+      if (Math.random() < 0.12) gl2.push({ x: Math.random() < 0.5 ? rnd(0, S * 0.7) : W - rnd(0, S * 0.7), y: H - rnd(0.1, 0.7) * S, t: tt }); c.save(); c.globalCompositeOperation = 'lighter';
+      for (let i = gl2.length - 1; i >= 0; i--) { const q = gl2[i], a = 1 - (tt - q.t) / 0.8; if (a <= 0) { gl2.splice(i, 1); continue; } flare(q.x, q.y, 2.5, '#e0b0ff', a); } c.restore(); } }; },
+    // Созвездие: по звёздам медленно прочерчивается фигура, держится и гаснет, появляется новая
+    constellation() { let fig = null; return { draw() {
+      if (!fig || tt - fig.t > 7) { const n = 6 + ((Math.random() * 3) | 0), cx = rnd(0.25, 0.75) * W, cy = rnd(0.25, 0.65) * H, R = MN() * 0.3, pts = []; let an = rnd(0, TAU); for (let i = 0; i < n; i++) { an += rnd(0.5, 1.3); const r = R * rnd(0.35, 1); pts.push([cx + Math.cos(an) * r, cy + Math.sin(an) * r * 0.8]); } fig = { pts, t: tt }; }
+      const age = tt - fig.t, P = fig.pts, prog = Math.min(1, age / 3) * (P.length - 1), fade = age > 5.5 ? 1 - (age - 5.5) / 1.5 : 1;
+      c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = `rgba(200,215,255,${0.55 * fade})`; c.lineWidth = 1.2; c.beginPath(); c.moveTo(P[0][0], P[0][1]);
+      for (let i = 1; i <= Math.floor(prog); i++) c.lineTo(P[i][0], P[i][1]); const fi = Math.floor(prog), fr = prog - fi; if (fi < P.length - 1) c.lineTo(P[fi][0] + (P[fi + 1][0] - P[fi][0]) * fr, P[fi][1] + (P[fi + 1][1] - P[fi][1]) * fr); c.stroke();
+      P.forEach(([x, y], i) => { if (i <= prog + 0.01) { const just = Math.max(0, 1 - (prog - i) * 2); flare(x, y, 2.4 + just * 3, '#c8d4ff', (0.6 + 0.4 * just) * fade); } });
+      c.restore(); } }; },
+    // Горизонт событий: из чёрной дыры бьют мерцающие джеты, фотонное кольцо бежит по краю
+    horizon() { return { draw() {
+      const cx = W / 2, cy = H * 0.4, R0 = MN() * 0.3; c.save(); c.globalCompositeOperation = 'lighter';
+      for (const d of [-1, 1]) { const w = 8 + 5 * Math.sin(tt * 9 + d), g = c.createLinearGradient(cx, cy, cx, cy + d * H * 0.6); g.addColorStop(0, 'rgba(255,220,170,.5)'); g.addColorStop(1, 'rgba(255,140,60,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(cx - 3, cy); c.lineTo(cx - w, cy + d * H * 0.6); c.lineTo(cx + w, cy + d * H * 0.6); c.lineTo(cx + 3, cy); c.fill(); }
+      c.setLineDash([R0 * 0.2, R0 * 0.35]); c.lineDashOffset = -tt * 120; c.strokeStyle = 'rgba(255,230,180,.65)'; c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, R0 * 0.36, 0, TAU); c.stroke(); c.setLineDash([]);
+      gl(cx, cy - R0 * 0.36, R0 * 0.5, '#ffb868', 0.25); c.restore(); } }; },
+    // Абсолют: звёзды вытягиваются в нити и падают в дыру, вокруг пульсирует фиолетовое кольцо
+    void(m) { const sw = swirl(Math.round(110 * m), ['#c8b8ff', '#ff8ae8', '#ffffff', '#8070c0'], { min: 0.12, a: 0.85, add: 1, flat: 0.5, spin: 1.2 });
+      return { init: sw.init, step: sw.step, draw() { sw.draw(); const cx = FX, cy = FY, R = MN() * 0.13; c.save(); c.globalCompositeOperation = 'lighter';
+        for (let k = 0; k < 3; k++) { c.strokeStyle = `rgba(${k ? '255,120,230' : '170,140,255'},${(0.35 - k * 0.1) * (0.8 + 0.2 * Math.sin(tt * 2 + k))})`; c.lineWidth = 6 - k * 2; c.beginPath(); c.ellipse(cx, cy, R * (1.3 + k * 0.15), R * (0.5 + k * 0.06), Math.sin(tt * 0.3) * 0.1, 0, TAU); c.stroke(); }
+        c.restore(); } }; },
+
+    // ===== ИВЕНТ =====
+    // Тыква: внизу светятся резные тыквы, лица мерцают огнём
+    hwpumpkin() { return { draw() {
+      const base = MN() * 0.16; [[0.1, 1, 0], [0.9, 0.8, 1.7], [0.24, 0.6, 3.1], [0.77, 0.55, 4.4]].forEach(([fx, k, ph]) => { const s = base * k, x = fx * W, y = H - s * 0.75, f = 0.75 + 0.25 * Math.sin(tt * 9 + ph) * Math.sin(tt * 3.7 + ph);
+        gl(x, y - s * 0.1, s * 1.9, '#ff7a1a', 0.32 * f);
+        c.fillStyle = '#1e0c04'; c.beginPath(); for (const dx of [-0.42, 0, 0.42]) c.ellipse(x + dx * s, y, s * 0.42, s * 0.5, 0, 0, TAU); c.fill(); c.fillStyle = '#2a3a12'; c.fillRect(x - s * 0.05, y - s * 0.66, s * 0.1, s * 0.2);
+        c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = `rgba(255,170,60,${0.85 * f})`; c.beginPath();
+        c.moveTo(x - s * 0.38, y - s * 0.05); c.lineTo(x - s * 0.2, y - s * 0.32); c.lineTo(x - s * 0.08, y - s * 0.05); c.moveTo(x + s * 0.38, y - s * 0.05); c.lineTo(x + s * 0.2, y - s * 0.32); c.lineTo(x + s * 0.08, y - s * 0.05);
+        c.moveTo(x - s * 0.45, y + s * 0.1); for (let i = 0; i <= 6; i++) c.lineTo(x - s * 0.45 + i * s * 0.15, y + s * (i % 2 ? 0.18 : 0.1)); c.lineTo(x + s * 0.4, y + s * 0.3); c.lineTo(x - s * 0.4, y + s * 0.3); c.fill(); c.restore(); });
+      c.globalAlpha = 1; } }; },
+    // Восковая свеча: в воздухе плывут огоньки-фонарики, сверху стекает воск
+    hwwax(m) { const fl = []; return { init() { fl.length = 0; for (let i = 0; i < Math.round(12 * m); i++) fl.push({ x: rnd(0, 1), y: rnd(0, 1.1), v: rnd(0.01, 0.025), ph: rnd(0, TAU), s: rnd(5, 9) }); },
+      step(dt) { for (const q of fl) { q.y -= q.v * dt; if (q.y < -0.1) { q.y = 1.1; q.x = rnd(0, 1); } } },
+      draw() { c.save(); c.globalCompositeOperation = 'lighter'; for (const q of fl) { const x = q.x * W + Math.sin(tt * 0.6 + q.ph) * 14, y = q.y * H, f = 0.8 + 0.2 * Math.sin(tt * 11 + q.ph); gl(x, y, q.s * 5, '#ffb060', 0.3 * f); c.globalAlpha = 0.9 * f; c.fillStyle = '#ffe6a8'; c.beginPath(); c.moveTo(x, y - q.s * 1.6 * f); c.quadraticCurveTo(x + q.s * 0.7, y, x, y + q.s * 0.6); c.quadraticCurveTo(x - q.s * 0.7, y, x, y - q.s * 1.6 * f); c.fill(); } c.restore();
+        // воск стекает с верхнего края: наплыв и капли с круглыми кончиками
+        c.fillStyle = 'rgba(238,224,192,.85)'; c.beginPath(); c.moveTo(0, 0); for (let x = 0; x <= W + 20; x += 20) c.lineTo(x, 34 + Math.sin(x * 0.05) * 6 + Math.sin(x * 0.013) * 8); c.lineTo(W, 0); c.fill();
+        for (let x = 14; x < W; x += 38) { const k = Math.abs(Math.sin(x * 0.037) * Math.sin(x * 0.011)), l = 30 + k * 90 * (0.9 + 0.1 * Math.sin(tt * 0.25 + x)), w = 4 + ((x * 7) % 5); c.fillRect(x - w / 2, 30, w, l - 30); c.beginPath(); c.arc(x, l, w * 0.75, 0, TAU); c.fill(); }
+        c.fillStyle = 'rgba(255,255,255,.25)'; for (let x = 14; x < W; x += 38) { const k = Math.abs(Math.sin(x * 0.037) * Math.sin(x * 0.011)), l = 30 + k * 90 * (0.9 + 0.1 * Math.sin(tt * 0.25 + x)); c.fillRect(x - 1, 34, 1.2, l - 36); }
+        c.globalAlpha = 1; } }; },
+    // Паутина: на нитях вспыхивает роса, в воздухе плывут длинные паутинки
+    hwweb() { const dw = []; return { init() { dw.length = 0; [[0, 0, 1], [W, 0, -1]].forEach(([x0, y0, sx], wi) => { const R0 = Math.min(W, H) * (wi ? 0.38 : 0.5); for (let i = 0; i < 18; i++) { const an = (((Math.random() * 7) | 0) / 6) * Math.PI / 2, d = rnd(0.15, 0.95) * R0; dw.push({ x: x0 + sx * Math.cos(an) * d, y: y0 + Math.sin(an) * d, ph: rnd(0, TAU), sp: rnd(0.5, 1.5) }); } }); },
+      draw() { c.save(); c.globalCompositeOperation = 'lighter'; for (const q of dw) { const f = Math.pow(0.5 + 0.5 * Math.sin(tt * q.sp + q.ph), 6); flare(q.x, q.y, 1.6 + f * 1.6, '#e6e6f4', 0.25 + 0.75 * f); }
+        c.strokeStyle = 'rgba(220,225,240,.14)'; c.lineWidth = 1; for (let k = 0; k < 3; k++) { const y0 = H * (0.3 + k * 0.22), x0 = ((tt * 18 + k * 400) % (W + 600)) - 300; c.beginPath(); for (let i = 0; i <= 24; i++) c.lineTo(x0 + i * 12, y0 + Math.sin(i * 0.5 + tt + k) * 10 + i * 2); c.stroke(); } c.restore(); } }; },
+    // Летучие мыши: время от времени через экран проносится стая
+    hwbats() { const fl = [], go = every(5, 9); return {
+      step(dt) { for (const p of fl) { p.x += p.vx * dt; p.y += p.vy * dt; } },
+      draw() {
+      if (go()) { const d = Math.random() < 0.5 ? 1 : -1, y0 = rnd(0.15, 0.6) * H; for (let i = 0; i < 26; i++) fl.push({ x: d > 0 ? -60 - rnd(0, 360) : W + 60 + rnd(0, 360), y: y0 + rnd(-90, 90), vx: d * rnd(240, 330), vy: rnd(-25, 25), s: rnd(8, 18), ph: rnd(0, TAU), dir: d, col: pick(['#140a1c', '#1e1028', '#0a0610']) }); }
+      for (let i = fl.length - 1; i >= 0; i--) { const p = fl[i]; if (p.x < -500 || p.x > W + 500) { fl.splice(i, 1); continue; } c.globalAlpha = 0.95; shape({ shape: 'bat' }, p); }
+      c.globalAlpha = 1; } }; },
+    // Полнолуние: по луне ползут тёмные облака, внизу — холм с кривым деревом
+    hwmoon() { const cl = []; return { init() { cl.length = 0; for (let i = 0; i < 5; i++) cl.push({ x: rnd(-0.2, 1.2), y: rnd(0.15, 0.45), w: rnd(0.2, 0.35), v: rnd(0.008, 0.016) }); },
+      step(dt) { for (const q of cl) { q.x += q.v * dt; if (q.x > 1.35) { q.x = -0.35; q.y = rnd(0.15, 0.45); } } },
+      draw() { for (const q of cl) { for (let k = -2; k <= 2; k++) { c.save(); c.translate(q.x * W + k * q.w * W * 0.2, q.y * H + Math.abs(k) * 5); c.scale(1, 0.38); gl(0, 0, q.w * W * 0.3, '#05060e', 0.75); c.restore(); } }
+        const hill = sprite('hill', W, H * 0.3, (g, w, h) => { g.fillStyle = '#04050a'; g.beginPath(); g.moveTo(0, h); g.lineTo(0, h * 0.75); g.quadraticCurveTo(w * 0.25, h * 0.35, w * 0.5, h * 0.62); g.quadraticCurveTo(w * 0.75, h * 0.85, w, h * 0.7); g.lineTo(w, h); g.fill();
+          g.strokeStyle = '#04050a'; g.lineCap = 'round'; const tx = w * 0.22, ty = h * 0.48; const br = (x, y, an, l, wd) => { if (l < 6) return; const x2 = x + Math.cos(an) * l, y2 = y + Math.sin(an) * l; g.lineWidth = wd; g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke(); br(x2, y2, an - 0.45, l * 0.7, wd * 0.65); br(x2, y2, an + 0.35, l * 0.62, wd * 0.6); }; br(tx, ty + 4, -Math.PI / 2 - 0.1, h * 0.25, 7); });
+        c.globalAlpha = 1; c.drawImage(hill, 0, H * 0.7); } }; },
+    // Ведьмин котёл: из котла поднимается зелёный дым по спирали и светящиеся руны
+    hwcauldron(m) { const ps = []; return { init() { ps.length = 0; for (let i = 0; i < Math.round(26 * m); i++) ps.push({ t: rnd(0, 1), sp: rnd(0.06, 0.12), ph: rnd(0, TAU), r: rnd(0.06, 0.2), ch: pick(Array.from('ᚠᚢᚦᚨᚱᚲᚷᛉᛟ✶')), rune: Math.random() < 0.35 }); },
+      step(dt) { for (const q of ps) { q.t += q.sp * dt; if (q.t > 1) { q.t = 0; q.ph = rnd(0, TAU); } } },
+      draw() { const cx = W / 2; c.save(); c.globalCompositeOperation = 'lighter'; gl(cx, H, MN() * 0.5, '#4aff3a', 0.28 + 0.08 * Math.sin(tt * 2));
+        for (const q of ps) { const y = H * (1 - q.t * 1.05), x = cx + Math.sin(q.t * 9 + q.ph + tt * 0.5) * W * q.r * (0.3 + q.t), a = Math.sin(q.t * Math.PI);
+          if (q.rune) { c.globalAlpha = 0.6 * a; c.fillStyle = q.ph > 3 ? '#c08aff' : '#a8ff6a'; c.font = '600 18px Lora, serif'; c.textAlign = 'center'; c.fillText(q.ch, x, y); } else gl(x, y, 26 + q.t * 50, '#5aff4a', 0.12 * a); }
+        c.restore(); } }; },
+    // Тыквенный король: огромная золотая корона над экраном, камни горят; сыплется золотое конфетти
+    hwking(m) { const cf = []; return { init() { cf.length = 0; for (let i = 0; i < Math.round(36 * m); i++) cf.push({ x: rnd(0, 1), y: rnd(-0.1, 1), v: rnd(0.05, 0.12), r: rnd(0, TAU), vr: rnd(-4, 4), s: rnd(3, 6), col: pick(['#ffd56a', '#ffeaa0', '#ff9a2e', '#fff6d0']) }); },
+      step(dt) { for (const q of cf) { q.y += q.v * dt; q.r += q.vr * dt; if (q.y > 1.05) { q.y = -0.05; q.x = rnd(0, 1); } } },
+      draw() { const w = MN() * 0.55, h = w * 0.42, cx = W / 2, cy = H - h * 0.95;
+        c.save(); c.globalCompositeOperation = 'lighter'; gl(cx, cy + h * 0.3, w * 0.8, '#ffb84a', 0.18); c.strokeStyle = 'rgba(255,213,106,.5)'; c.lineWidth = 2.4; c.lineJoin = 'round'; c.beginPath();
+        const P = [[-0.5, 0.5], [-0.5, -0.1], [-0.3, 0.2], [-0.16, -0.4], [0, 0.12], [0.16, -0.4], [0.3, 0.2], [0.5, -0.1], [0.5, 0.5]]; P.forEach(([px, py], i) => (i ? c.lineTo(cx + px * w, cy + py * h) : c.moveTo(cx + px * w, cy + py * h))); c.closePath(); c.stroke();
+        c.fillStyle = 'rgba(255,213,106,.07)'; c.fill(); [[-0.5, -0.1], [-0.16, -0.4], [0.16, -0.4], [0.5, -0.1], [0, 0.3]].forEach(([px, py], i) => { const f = 0.6 + 0.4 * Math.sin(tt * 2 + i * 1.3); gl(cx + px * w, cy + py * h, 14 + 8 * f, i === 4 ? '#ff5a3a' : '#ffe08a', 0.8 * f); });
+        c.restore(); c.save(); for (const q of cf) { c.save(); c.translate(q.x * W + Math.sin(tt + q.r) * 8, q.y * H); c.rotate(q.r); c.scale(1, Math.abs(Math.cos(q.r * 1.3)) + 0.15); c.globalAlpha = 0.8; c.fillStyle = q.col; c.fillRect(-q.s / 2, -q.s / 3, q.s, q.s * 0.66); c.restore(); } c.restore(); } }; },
+    // Дух Тонкой Грани: вокруг кружат огоньки-души с длинными хвостами
+    hwspirit(m) { const sp = []; return { init() { sp.length = 0; for (let i = 0; i < Math.round(7 * m); i++) sp.push({ r: rnd(0.25, 0.45), sp: rnd(0.2, 0.45) * (i % 2 ? 1 : -1), ph: rnd(0, TAU), col: i % 2 ? '#ff5a5a' : '#ffdcc4', tr: [] }); },
+      draw() { const cx = FX, cy = FY; c.save(); c.globalCompositeOperation = 'lighter';
+        for (const q of sp) { const an = tt * q.sp + q.ph, x = cx + Math.cos(an) * q.r * W * 0.6, y = cy + Math.sin(an * 1.3) * q.r * H * 0.55; q.tr.push([x, y]); if (q.tr.length > 28) q.tr.shift(); q.tr.forEach(([px, py], i) => gl(px, py, 2 + i * 0.5, q.col, (i / q.tr.length) * 0.4)); gl(x, y, 22, q.col, 0.75); gl(x, y, 6, '#ffffff', 0.9); }
+        c.restore(); } }; },
+    // Призрак Хеллоуина: хоровод призрачных огоньков с фонарями и летающие конфеты
+    hwghost(m) { const cd = []; return { init() { cd.length = 0; for (let i = 0; i < Math.round(10 * m); i++) cd.push({ x: rnd(0, 1), y: rnd(0, 1), v: rnd(-0.02, 0.02), w: rnd(-0.02, 0.02), r: rnd(0, TAU), vr: rnd(-1.5, 1.5), col: pick(['#ff7ab0', '#ffb347', '#8ad0ff', '#a8ff6a']) }); },
+      step(dt) { for (const q of cd) { q.x += q.v * dt; q.y += q.w * dt; q.r += q.vr * dt; if (q.x < -0.05) q.x = 1.05; if (q.x > 1.05) q.x = -0.05; if (q.y < -0.05) q.y = 1.05; if (q.y > 1.05) q.y = -0.05; } },
+      draw() { const cx = FX, cy = FY, R = Math.min(W * 0.45, MN() * 0.6); c.save(); c.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 6; i++) { const an = tt * 0.25 + i * TAU / 6, x = cx + Math.cos(an) * R, y = cy + Math.sin(an) * R * 0.55 + Math.sin(tt * 1.5 + i) * 8; gl(x, y, 30, '#cdd8ff', 0.28); gl(x + 10, y + 6, 12, '#ffb347', 0.7); }
+        c.restore();
+        for (const q of cd) { c.save(); c.translate(q.x * W, q.y * H); c.rotate(q.r); c.globalAlpha = 0.75; c.fillStyle = q.col; c.beginPath(); c.ellipse(0, 0, 7, 5, 0, 0, TAU); c.fill(); c.beginPath(); c.moveTo(-7, 0); c.lineTo(-12, -4); c.lineTo(-12, 4); c.closePath(); c.moveTo(7, 0); c.lineTo(12, -4); c.lineTo(12, 4); c.closePath(); c.fill(); c.restore(); }
+        c.globalAlpha = 1; } }; }
   };
   function extras(id) {
     const k = tierOf(id), a = cur[1], b = cur[2], L = [], m = Q >= 1 ? 0.6 : 1;
@@ -283,9 +623,10 @@
     if (k === 'rare') L.push(motes(18, 'dot', 1.2));
     const lb = Q >= 1;   // облегчённо — без лучей
     if (k === 'epic') L.push(...(lb ? [] : [{ t: 'beams', col: a, a: 0.07, n: 7 }]), motes(22, 'star4', 1.4));
-    if (k === 'legend') L.push(...(lb ? [] : [{ t: 'beams', col: a, a: 0.08, n: 10, spin: 0.018 }]), { t: 'halo', c1: a, c2: b, n: 10 }, { t: 'wave', c1: a, c2: b, every: 5 }, motes(32, 'star4', 1.6));
-    if (k === 'event') L.push({ t: 'halo', c1: a, c2: b, n: 8 }, { t: 'wave', c1: a, c2: b, every: 6 }, { t: 'p', n: Math.round(40 * m), shape: 'ember', col: [a, b, '#ffd27a'], s: [1, 2.6], vy: [-60, -18], vx: [-10, 10], sw: 14, a: [0.4, 0.95], fade: 'up' });
-    if (k === 'ability') L.push({ t: 'sigil', c1: a, c2: b, ch: ABIL[id] }, { t: 'wave', c1: a, c2: b, every: 3.8 }, motes(24, 'star4', 1.5));
+    const own = !!SIG[id];   // у облика своя сцена — общие кольца и печать не нужны
+    if (k === 'legend') L.push(...(lb ? [] : [{ t: 'beams', col: a, a: 0.08, n: 10, spin: 0.018 }]), ...(own ? [] : [{ t: 'halo', c1: a, c2: b, n: 10 }]), { t: 'wave', c1: a, c2: b, every: 5 }, motes(32, 'star4', 1.6));
+    if (k === 'event') L.push(...(own ? [] : [{ t: 'halo', c1: a, c2: b, n: 8 }]), { t: 'wave', c1: a, c2: b, every: 6 }, { t: 'p', n: Math.round(40 * m), shape: 'ember', col: [a, b, '#ffd27a'], s: [1, 2.6], vy: [-60, -18], vx: [-10, 10], sw: 14, a: [0.4, 0.95], fade: 'up' });
+    if (k === 'ability') L.push(...(own ? [] : [{ t: 'sigil', c1: a, c2: b, ch: ABIL[id] }]), { t: 'wave', c1: a, c2: b, every: 3.8 }, motes(24, 'star4', 1.5));
     return L;
   }
   function build(id) {
@@ -294,6 +635,7 @@
     extras(T[id] ? id : 'classic').filter((o) => o.t === 'aura').forEach(add);      // свечение — под сценой
     cur[5].forEach(add);
     extras(T[id] ? id : 'classic').filter((o) => o.t !== 'aura').forEach(add);      // остальное — поверх
+    if (SIG[id]) layers.push(SIG[id](Q >= 1 ? 0.6 : 1));                          // фирменная сцена редкого облика
     size(true);
   }
   // следим за кадрами: если устройство не успевает — облегчаем (только в «Авто»)
@@ -322,6 +664,7 @@
     draw(dt);
   }
   function draw(dt) {
+    focus(dt);
     c.clearRect(0, 0, W, H);
     if (bg) c.drawImage(bg, 0, 0, W, H);
     for (const l of layers) { if (dt && l.step) l.step(dt); l.draw(); }
