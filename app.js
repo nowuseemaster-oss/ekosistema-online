@@ -225,6 +225,7 @@
     }
     if (a.kind === 'look') { busy(null); if (r.ok) { note('Облик сохранён ✓', 'good'); beep(660, 0.15, 0.05); setTimeout(() => beep(990, 0.2, 0.05), 110); buzz(30); } else note('Облик не сохранился: ' + (r.why || 'неизвестно'), 'bad'); soft(); }
     if (a.kind === 'style') stResult(a);
+    if (a.kind === 'king') { busy(null); if (r.ok) { kaDone(); note('Оно проявилось.', 'kc'); } else { KA.click = false; note(r.why || 'Ничего не произошло.', 'bad'); } }
     if (a.kind === 'pumpkin') { busy(null); if (r.ok) { note(r.pot ? '🎃 +' + r.n + ' 🍬 в общий котёл!' + (r.left != null ? ' Сегодня ещё ' + r.left : '') : '🎃 +' + r.n + ' 🍬 — тыква поймана!', 'good'); beep(880, 0.2); setTimeout(() => beep(1320, 0.3), 120); buzz([40, 30, 40]); } else note('Тыква: ' + (r.why || 'не засчитана'), 'bad'); }
   }
   // ---------- графика: авто / красиво / плавно ----------
@@ -261,6 +262,67 @@
       if (S.busy) return; busy('🎃 Тыква поймана!', 'Мастер считает конфеты…');
       if (!(await ask('pumpkin', { id: p.id }))) busy(null);
     });
+  }
+  // ---------- аура: появляется редко и сама по себе; нажать — и что-то проявится ----------
+  const KA = { el: null, click: false };
+  const kaQ = () => { const me = myHero(), H = me && S.heroes[me]; return (H && H.kc && H.kc.a) ? H.kc : null; };
+  const kaOn = () => !!kaQ();
+  function kaDone() { store.set('ek_kc_a', 0); if (KA.el) { const el = KA.el; KA.el = null; el.classList.add('got'); setTimeout(() => el.remove(), 800); } KA.click = false; }
+  setInterval(() => {
+    if (!kaOn()) { if (KA.el && !KA.click) { KA.el.remove(); KA.el = null; } const me = myHero(); if (me && S.heroes[me] && S.heroes[me].name && store.get('ek_kc_a', 0)) store.set('ek_kc_a', 0); return; }
+    if (KA.el || !gmOn()) return;
+    if (store.get('ek_kc_a', 0) || (!document.hidden && Math.random() < (+kaQ().p || 0))) kaSpawn();
+  }, 1000);
+  function kaSpawn() {
+    store.set('ek_kc_a', 1);
+    const el = document.createElement('button'); el.type = 'button'; el.className = 'kca'; el.setAttribute('aria-label', '…');
+    const cv = document.createElement('canvas'); el.appendChild(cv); document.body.appendChild(el); KA.el = el;
+    const S0 = Math.round(Math.min(innerWidth, innerHeight) * 0.22), D = Math.min(devicePixelRatio || 1, 1.5), sz = Math.round(S0 * 1.4);
+    cv.width = Math.round(sz * D); cv.height = Math.round(sz * D); el.style.width = el.style.height = sz + 'px';
+    const c = cv.getContext('2d'), t0 = performance.now(), ph = Math.random() * 6;
+    beep(110, 0.9, 0.05); setTimeout(() => beep(82, 1.1, 0.05), 260);
+    (function step(now) {
+      if (!el.isConnected) return; const t = (now - t0) / 1000;
+      const x = innerWidth / 2 + Math.sin(t * 0.13 + ph) * innerWidth * 0.3, y = innerHeight * 0.46 + Math.sin(t * 0.17 + ph * 2) * innerHeight * 0.24;
+      el.style.transform = `translate(${x - sz / 2}px, ${y - sz / 2}px)`;
+      c.setTransform(D, 0, 0, D, 0, 0); c.clearRect(0, 0, sz, sz); c.globalAlpha = Math.min(1, t / 1.5);
+      kaDraw(c, sz / 2, sz * 0.44, S0 * 0.5, t, Math.min(1, t / 2));
+      requestAnimationFrame(step);
+    })(t0);
+    el.addEventListener('click', async () => {
+      if (KA.click || S.busy) return; KA.click = true; buzz([60, 40, 90]); beep(70, 0.8, 0.08);
+      if (window.EkTheme) { const rc = el.getBoundingClientRect(); window.EkTheme.burst(rc.left + rc.width / 2, rc.top + rc.height / 2, { cols: ['#ff1a3c', '#ff3fa8', '#3a0008'], n: 40, power: 320, ring: 2 }); }
+      busy('…', '');
+      if (!(await ask('king', { op: 'aura' }))) { busy(null); KA.click = false; }
+    });
+  }
+  // четыре алых глаза, пурпурная ухмылка, осколки
+  function kaDraw(c, cx, cy, s, t, open) {
+    let sd = 77; const r = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+    const pulse = 0.5 + 0.5 * Math.sin(t * 5), TAU = Math.PI * 2;
+    const glow = (x, y, R, col, a) => { const g = c.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha *= Math.max(0, Math.min(1, a)); c.fillStyle = g; c.fillRect(x - R, y - R, R * 2, R * 2); c.restore(); };
+    c.save(); c.translate(cx, cy); const A = c.globalAlpha;
+    glow(0, s * 0.15, s * 1.1, 'rgba(255,20,40,.5)', 0.5 + 0.3 * pulse);
+    for (let i = 0; i < 46; i++) {
+      const a = -Math.PI / 2 + (r() - 0.5) * 2.9, d0 = s * (0.15 + r() * 0.45), len = s * (0.18 + r() * 0.5) * (0.85 + 0.15 * Math.sin(t * 7 + i)), w = s * (0.012 + r() * 0.035);
+      const x0 = Math.cos(a) * d0, y0 = Math.sin(a) * d0 + s * 0.2, b1 = (r() - 0.5) * 0.6, x1 = x0 + Math.cos(a + b1) * len, y1 = y0 + Math.sin(a + b1) * len;
+      c.fillStyle = i % 7 === 0 ? '#ff3fa8' : i % 3 === 0 ? '#8a0010' : '#e8101c'; c.globalAlpha = A * (0.55 + 0.45 * r());
+      c.beginPath(); c.moveTo(x0 - Math.sin(a) * w, y0 + Math.cos(a) * w); c.lineTo(x1, y1); c.lineTo(x0 + Math.sin(a) * w, y0 - Math.cos(a) * w); c.closePath(); c.fill();
+    }
+    c.globalAlpha = A;
+    [[-0.22, -0.1, 0.5, 0.34], [0.22, -0.1, -0.5, 0.34], [-0.27, 0.16, 0.62, 0.3], [0.27, 0.16, -0.62, 0.3]].forEach(([ex, ey, rot, sz]) => {
+      const L = sz * s, Wd = L * 0.3 * open; if (Wd < 0.5) return;
+      glow(ex * s, ey * s, L * 1.2, 'rgba(255,16,32,.8)', 0.35 + 0.3 * pulse);
+      c.save(); c.translate(ex * s, ey * s); c.rotate(rot);
+      c.fillStyle = '#ff1a1a'; c.beginPath(); c.moveTo(-L / 2, 0); c.quadraticCurveTo(0, -Wd, L / 2, 0); c.quadraticCurveTo(0, Wd, -L / 2, 0); c.fill();
+      c.fillStyle = '#ff7a6a'; c.globalAlpha = A * (0.5 + 0.4 * pulse); c.beginPath(); c.moveTo(-L * 0.3, 0); c.quadraticCurveTo(0, -Wd * 0.45, L * 0.3, 0); c.quadraticCurveTo(0, Wd * 0.45, -L * 0.3, 0); c.fill();
+      c.globalAlpha = A * 0.85; c.fillStyle = '#5a0006'; c.beginPath(); c.ellipse(L * 0.05, 0, L * 0.035, Wd * 0.5, 0, 0, TAU); c.fill();
+      c.restore(); c.globalAlpha = A;
+    });
+    c.save(); c.translate(0, s * 0.42); const gw = s * 0.42, gh = s * 0.2;
+    glow(0, 0, gw * 1.2, 'rgba(255,63,168,.8)', 0.4 + 0.2 * pulse);
+    c.fillStyle = '#ff4fb0'; c.beginPath(); c.moveTo(-gw, -gh * 0.9); c.lineTo(-gw * 0.15, gh * 0.4); c.lineTo(0, gh); c.lineTo(gw * 0.15, gh * 0.4); c.lineTo(gw, -gh * 0.9); c.lineTo(gw * 0.55, -gh * 0.2); c.lineTo(0, gh * 0.25); c.lineTo(-gw * 0.55, -gh * 0.2); c.closePath(); c.fill();
+    c.restore(); c.restore();
   }
   function onRoll(r) {
     const mine = r.hero === myHero();
@@ -410,7 +472,7 @@
     return `<div class="card hero" style="--hc:${heroCol(me)}"><div class="hrow"><div><h2>${esc(H.name || heroName(me))}</h2><span class="wh" style="--wc:${w[2]}"><i></i>${w[0]} свисток · ${w[1]}</span></div></div>
       ${xpBar(H.xp, true)}${dndBar(H.dnd, true)}${hpBar(H.hp, true)}
       <div class="stats"><div><small>Кошелёк</small>${money(H.wallet)}</div>${hw ? `<div><small>Конфеты</small><b>🍬 ${H.candy || 0}</b></div>` : ''}${H.stats ? `<div><small>Бросков</small><b>${H.stats.rolls}</b></div><div><small>Двадцаток</small><b>${H.stats.n20}</b></div><div><small>Единиц</small><b>${H.stats.n1}</b></div><div><small>Средний</small><b>${H.stats.avg || '—'}</b></div>` : ''}</div></div>
-      ${vCal(H)}${vLook(H, me)}
+      ${vCal(H)}${vKing(H)}${vLook(H, me)}
       ${bf.length ? `<div class="card buffs"><small>Действует сейчас</small><p>${bf.map(esc).join(' · ')}</p></div>` : ''}
       ${items.length || hw ? `<h3>Сладости и предметы ивента</h3>${hwItems(H)}` : ''}
       <h3 class="sec-h"><button type="button" class="sec-tg" data-sec="ach">Достижения · ${(H.ach || []).length}${H.achTotal ? ' из ' + H.achTotal : ''}<em>${achOpen() ? 'свернуть ▴' : 'показать ▾'}</em></button></h3>
@@ -798,6 +860,20 @@
       <p class="note">${cr >= mx ? 'Венец забрал тело на один ход.' : cr >= 5 ? 'Венец давит сильнее: «Ты сильнее» тянет на ±3.' : 'На 10 венец на один ход забирает тело.'}</p>
       <h4>Пассивки</h4><ul class="cll">${row('p1', 'pas')}${row('p2', 'pas')}</ul><h4>Способности</h4><ul class="cll">${row('we', 'ab')}${row('dbl', 'ab')}${row('ult', 'ab ult')}</ul>
       <p class="note">Способности включает Мастер — попроси его. Короткий отдых — Раскол −1 · долгий — −3, и «Каламити» снова готова.</p></div>`;
+  }
+
+  // ---------- Король проклятий: карточка сосуда ----------
+  function vKing(H) {
+    const Q = H.kc, G = S.game.kc; if (!Q || !Q.c || !G || !G.txt) return '';
+    const T = G.txt[Q.c === 'k' ? 'k' : 'v'], mx = G.max || 10, pw = Math.max(0, Math.min(mx, Q.pw | 0));
+    const busyQ = Q.q > 0;
+    const st = { p1: '', lend: Q.lend ? 'рука уже здесь' : busyQ ? 'занято' : 'готова', vow: busyQ && Q.q0 === 'cap' ? 'обет держится' : busyQ || Q.lend ? 'занято' : 'готов', strike: Q.strike ? 'после отдыха' : 'готов', ult: Q.cb > 0 ? 'тело у Короля · ' + Q.cb : Q.ult ? 'после долгого отдыха' : busyQ || Q.lend ? 'занято' : 'готово' };
+    const row = (id, kind) => { const t = T[id]; if (!t) return ''; return `<li class="${kind}"><div><b>${esc(t[0])}</b>${st[id] ? `<em class="${/^готов/.test(st[id]) ? 'ok' : ''}">${esc(st[id])}</em>` : ''}</div><p>${esc(t[1])}</p><div class="clgb"><span class="g">＋ ${esc(t[2])}</span><span class="b">− ${esc(t[3])}</span></div></li>`; };
+    return `<h3>王 Король проклятий <small>${esc(T.name)} · не снимается</small></h3><div class="card clc kcc ${pw >= 7 || Q.cb ? 'hot' : ''}">
+      <div class="clg"><span>Власть</span><div class="clp">${Array.from({ length: mx }, (_, i) => `<i class="${i < pw ? 'on' : ''}"></i>`).join('')}</div><b>${pw}/${mx}</b></div>
+      <p class="note">${Q.cb ? 'Тело сейчас у Короля.' : pw >= 7 ? 'Он почти у руля. На десяти тело забирает Король.' : 'На десяти тело забирает Король.'}</p>
+      <h4>Пассивка</h4><ul class="cll">${row('p1', 'pas')}</ul><h4>Способности</h4><ul class="cll">${row('lend', 'ab')}${row('vow', 'ab')}${row('strike', 'ab')}${row('ult', 'ab ult')}</ul>
+      <p class="note">Способности включает Мастер — попроси его. ${esc(T.rest)}</p></div>`;
   }
 
   // ---------- стили атаки ----------
