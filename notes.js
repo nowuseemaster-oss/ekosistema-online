@@ -486,7 +486,7 @@ var EkNotes = (function () {
       shelf.books.forEach((b) => {
         const t = h('button', 'nb-bk' + (b === bk ? ' on' : '')); t.type = 'button'; t.style.setProperty('--bc', COVER[b.c][0]);
         t.appendChild(h('i')); t.appendChild(h('span', '', b.name)); t.title = b.name + ' · страниц: ' + b.pages.length;
-        t.addEventListener('click', () => { if (b === bk) return; bk = b; shelf.cur = b.id; rustle(0.25, 2200); save(); paintShelf(); show(); });
+        t.addEventListener('click', () => { if (b === bk) return; endTurn(); bk = b; shelf.cur = b.id; rustle(0.25, 2200); save(); paintShelf(); show(); });
         bar.appendChild(t);
       });
       const nw = h('button', 'nb-bk add', '+ Блокнот'); nw.type = 'button'; nw.title = 'Новый блокнот';
@@ -494,7 +494,7 @@ var EkNotes = (function () {
         if (shelf.books.length >= 30) return;
         const name = await ask('Как назвать новый блокнот?', 'Блокнот ' + (shelf.books.length + 1)); if (name == null) return;
         const keys = Object.keys(COVER), b = { id: uid(), name: String(name).trim().slice(0, 40) || 'Блокнот', c: keys[shelf.books.length % keys.length], pages: [blankPage()], at: 0, bt: Date.now() };
-        shelf.books.push(b); bk = b; shelf.cur = b.id; rustle(0.3, 2000); save(); paintShelf(); show();
+        endTurn(); shelf.books.push(b); bk = b; shelf.cur = b.id; rustle(0.3, 2000); save(); paintShelf(); show();
       });
       bar.appendChild(nw);
       const ed = h('span', 'nb-bked');
@@ -505,7 +505,7 @@ var EkNotes = (function () {
       dl.addEventListener('click', async () => {
         const has = bk.pages.some((p) => !empty(p));
         if (!(await o.confirm(shelf.books.length > 1 ? 'Выбросить блокнот «' + bk.name + '»' + (has ? ' со всеми страницами' : '') + '?' : 'Это последний блокнот — очистить его?', { title: 'Блокнот', ok: shelf.books.length > 1 ? 'Выбросить' : 'Очистить' }))) return;
-        rustle(0.5, 1400);
+        rustle(0.5, 1400); endTurn();
         if (shelf.books.length > 1) { shelf.books.splice(shelf.books.indexOf(bk), 1); bk = shelf.books[0]; shelf.cur = bk.id; }
         else { bk.pages = [blankPage()]; bk.at = 0; }
         save(); paintShelf(); show();
@@ -671,8 +671,9 @@ var EkNotes = (function () {
       const curl = h('button', 'nb-curl'); curl.type = 'button'; curl.title = i < bk.pages.length - 1 ? 'Перевернуть страницу' : 'Новая страница'; el.appendChild(curl);
       curl.addEventListener('click', () => (i < bk.pages.length - 1 ? turn(1) : newPage()));
       if (!live) return { ti, tx, ly };
-      ti.addEventListener('input', () => { p.ti = ti.value; p.t = Date.now(); save(); });
-      tx.addEventListener('input', () => { p.html = clean(tx.innerHTML); p.t = Date.now(); tx.dataset.ph = ''; save(); });
+      ti.addEventListener('input', () => { p.ti = ti.value; p.t = Date.now(); del.disabled = bk.pages.length <= 1 && empty(p); save(); });
+      ti.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tx.focus(); try { const r = document.createRange(); r.selectNodeContents(tx); r.collapse(true); const sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(r); } catch (er) {} } });   // Enter в названии — к тексту
+      tx.addEventListener('input', () => { p.html = clean(tx.innerHTML); p.t = Date.now(); tx.dataset.ph = ''; del.disabled = bk.pages.length <= 1 && empty(p); save(); });
       // вставка — только текстом, без чужого оформления
       tx.addEventListener('paste', (e) => { const t = e.clipboardData && e.clipboardData.getData('text/plain'); if (t == null) return; e.preventDefault(); try { document.execCommand('insertText', false, t); } catch (er) {} });
       tx.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && /^[biu]$/i.test(e.key)) { e.preventDefault(); run(ex({ b: 'bold', i: 'italic', u: 'underline' }[e.key.toLowerCase()])); } });
@@ -681,46 +682,74 @@ var EkNotes = (function () {
     }
     let F = null;
     function show() {
-      wrap.style.setProperty('--bc', COVER[bk.c][0]);
+      if (!bk || !shelf.books.includes(bk)) bk = shelf.books.find((b) => b.id === shelf.cur) || shelf.books[0];
+      if (!bk.pages.length) bk.pages.push(blankPage());
+      bk.at = Math.max(0, Math.min(bk.pages.length - 1, bk.at | 0));
+      wrap.style.setProperty('--bc', (COVER[bk.c] || COVER.r)[0]);
       const p = bk.pages[bk.at]; F = fill(page, p, bk.at, true);
       num.textContent = 'стр. ' + (bk.at + 1) + ' из ' + bk.pages.length;
       prev.disabled = bk.at <= 0; nx.disabled = bk.at >= bk.pages.length - 1; del.disabled = bk.pages.length <= 1 && empty(p);
       stack.style.setProperty('--n', Math.min(6, bk.pages.length - 1 - bk.at));
       paintDraw();
     }
-    let busy = false;
+    // Перелистывание: поверх страницы пролетает лист. У каждого листа своё «готово» — раньше запоздавший запасной
+    //  таймер прошлого листа сбрасывал следующий, и тот оставался висеть поверх страницы со старым текстом.
+    let busy = false, turnEnd = null;
     function turn(d, target) {
       const to = target != null ? target : bk.at + d;
-      if (busy || to < 0 || to >= bk.pages.length || to === bk.at) return;
+      if (busy || to < 0 || to >= bk.pages.length || to === bk.at) return false;
       busy = true; rustle(0.38);
-      const leaf = h('div', 'nb-page nb-leaf ' + (d > 0 ? 'fwd' : 'back'));
-      let lf;
+      const B0 = bk, leaf = h('div', 'nb-page nb-leaf ' + (d > 0 ? 'fwd' : 'back'));
+      let lf, fin = false;
       if (d > 0) { lf = fill(leaf, bk.pages[bk.at], bk.at, false); bk.at = to; show(); } else lf = fill(leaf, bk.pages[to], to, false);
-      leaf.querySelectorAll('input,button').forEach((e) => { e.tabIndex = -1; e.setAttribute('aria-hidden', 'true'); });
+      leaf.querySelectorAll('input,button,[contenteditable]').forEach((e) => { e.tabIndex = -1; e.setAttribute('aria-hidden', 'true'); });
       cover.appendChild(leaf);
-      const done = () => { if (!busy) return; if (d < 0) { bk.at = to; show(); } if (lf && lf.ly) lf.ly.destroy(); leaf.remove(); busy = false; if (!dead) save(); };
-      leaf.addEventListener('animationend', done, { once: true }); setTimeout(done, 1200);
+      const done = () => {
+        if (fin) return; fin = true; turnEnd = null;
+        if (d < 0 && bk === B0 && !dead) { bk.at = to; show(); }   // пока лист летел, выбрали другой блокнот — его страницу не трогаем
+        if (lf && lf.ly) lf.ly.destroy(); leaf.remove(); busy = false; if (!dead) save();
+      };
+      turnEnd = done;
+      leaf.addEventListener('animationend', (e) => { if (e.target === leaf) done(); }); setTimeout(done, 1100);
+      return true;
     }
-    function newPage() { bk.pages.push(blankPage()); save(); turn(1, bk.pages.length - 1); setTimeout(() => { try { if (!dead) F.tx.focus(); } catch (e) {} }, 700); }
+    const endTurn = () => { if (turnEnd) turnEnd(); };   // закончить начатое перелистывание сразу (выбрали блокнот, добавили или вырвали страницу)
+    let newAt = 0;
+    function newPage() {
+      if (Date.now() - newAt < 900) return;   // двойной щелчок — одна новая страница, а не две
+      newAt = Date.now();
+      endTurn(); const B0 = bk; bk.pages.push(blankPage()); save();
+      if (!turn(1, bk.pages.length - 1)) show();
+      setTimeout(() => { try { if (!dead && bk === B0) F.tx.focus(); } catch (e) {} }, 750);
+    }
     prev.addEventListener('click', () => turn(-1)); nx.addEventListener('click', () => turn(1)); add.addEventListener('click', newPage);
     del.addEventListener('click', async () => {
+      endTurn();   // лист ещё летел — сначала долистать: вырываем ту страницу, что видно
       const p = bk.pages[bk.at];
       if (!empty(p) && !(await o.confirm('Вырвать страницу «' + (p.ti || 'без названия') + '»? Написанное пропадёт.', { title: 'Вырвать страницу', ok: 'Вырвать' }))) return;
+      endTurn(); if (dead || bk.pages[bk.at] !== p) return;   // пока спрашивали, страница сменилась — ничего не вырываем
       rustle(0.5, 1400);
       if (bk.pages.length <= 1) bk.pages[0] = blankPage();
       else { bk.pages.splice(bk.at, 1); bk.at = Math.min(bk.at, bk.pages.length - 1); }
-      page.classList.add('torn'); setTimeout(() => { page.classList.remove('torn'); show(); save(); }, 380);
+      if (F && F.tx) { F.tx.contentEditable = 'false'; F.ti.disabled = true; }   // вырванная страница больше не принимает текст
+      busy = true; page.classList.add('torn');
+      setTimeout(() => { busy = false; page.classList.remove('torn'); if (dead) return; show(); save(); }, 380);
     });
     wrap.addEventListener('pointerdown', (e) => e.stopPropagation());
     const inText = (t) => t.closest && t.closest('.nb-ed, input');
-    // колесо: одна прокрутка — одна страница (тачпад после рывка ещё долго шлёт «хвост» — он страницы не листает)
+    // Колесо прокручивает текст страницы, а когда он кончился — окно (страницы колесом больше не листаются:
+    //  из-за этого нельзя было спуститься вниз к кнопкам). Листает жест тачпада в сторону или Shift + колесо —
+    //  один жест, одна страница.
     let wheelT = 0, wheelHold = false;
     wrap.addEventListener('wheel', (e) => {
-      if (drawing && e.target.classList && e.target.classList.contains('nb-ink')) { const ed = page.querySelector('.nb-ed'); if (ed && ed.scrollHeight > ed.clientHeight) { ed.scrollTop += e.deltaY; e.preventDefault(); return; } }
-      const ed = inText(e.target); if (ed && ed.scrollHeight > ed.clientHeight) return;
-      e.preventDefault(); clearTimeout(wheelT); wheelT = setTimeout(() => { wheelHold = false; }, 260);
-      if (wheelHold || Math.abs(e.deltaY) < 30) return;
-      wheelHold = true; turn(e.deltaY > 0 ? 1 : -1);
+      const dx = e.deltaX || (e.shiftKey ? e.deltaY : 0), dy = e.shiftKey ? 0 : e.deltaY;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        e.preventDefault(); clearTimeout(wheelT); wheelT = setTimeout(() => { wheelHold = false; }, 280);
+        if (wheelHold || Math.abs(dx) < 25) return;
+        wheelHold = true; turn(dx > 0 ? 1 : -1); return;
+      }
+      // рисуют: колесо прокручивает текст под рисунком; текст кончился — дальше едет окно
+      if (drawing && e.target.classList && e.target.classList.contains('nb-ink')) { const ed = page.querySelector('.nb-ed'); if (ed) { const st = ed.scrollTop; ed.scrollTop += dy; if (ed.scrollTop !== st) e.preventDefault(); } }
     }, { passive: false });
     // на телефоне — листать пальцем: влево — дальше, вправо — назад (пока не пишешь)
     let tsw = null;
@@ -742,7 +771,7 @@ var EkNotes = (function () {
         if (pid && bk.pages[bk.at] && bk.pages[bk.at].id === pid && F && F.tx) F.tx.scrollTop = st;
         capPaint(); return true;
       },
-      destroy() { if (dead) return; dead = true; if (AC) AC.abort(); else window.removeEventListener('keydown', onKey, true); if (F && F.ly) F.ly.destroy(); clearTimeout(capT); clearTimeout(flT); }
+      destroy() { if (dead) return; dead = true; endTurn(); if (AC) AC.abort(); else window.removeEventListener('keydown', onKey, true); if (F && F.ly) F.ly.destroy(); clearTimeout(capT); clearTimeout(flT); }
     };
   }
   // ---------- доска ----------
