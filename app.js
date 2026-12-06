@@ -1050,14 +1050,105 @@
   }
 
   // ---------- заметки: личный блокнот и общая доска ----------
-  const NT = { el: null, st: 'off', err: '', tab: store.get('ek_nt_tab', 'book'), book: null, base: null, cur: null, view: store.get('ek_bview', null), ch: null, busy: false, ctl: null, bookT: 0 };
+  const NT = { el: null, st: 'off', err: '', tab: store.get('ek_nt_tab', 'book'), book: null, base: null, cur: null, view: store.get('ek_bview', null), ch: null, busy: false, ctl: null };
   const NOTAB = (e) => /42P01|PGRST20[0-9]|relation .*notes.* does not exist|Could not find the table/i.test(((e && (e.code || '')) + ' ' + (e && e.message || '')));
   const ntDirty = () => !!(NT.base && NT.cur) && EkNotes.diff(NT.base, NT.cur).n > 0;
   const ntDraft = () => { try { store.set('ek_board_draft', { base: NT.base, cur: NT.cur, me: myHero() }); } catch (e) {} };
   const ntName = (k) => (k === 'main' ? 'Мастер' : heroName(k));
   const ntAsk = (t) => Promise.resolve(window.confirm(t));
   const blankBook = () => EkNotes.normShelf({});
-  const shelfOf = (d) => { const S2 = EkNotes.normShelf(EkNotes.clone(d)); const c = store.get('ek_book_cur', null); if (c && S2.books.some((b) => b.id === c)) S2.cur = c; return S2; };
+  const seenN = {};
+  // ---------- блокнот: связь с облаком ----------
+  //  · каждое сохранение помечено своей меткой (rev): своё же эхо из облака узнаётся сразу и блокнот не перерисовывается;
+  //  · сохраняем «если в облаке всё ещё та версия, от которой начинали»: если Мастер успел записать своё —
+  //    забираем его версию, сливаем постранично и сохраняем снова, ничего не затирая;
+  //  · копия блокнота всегда лежит и на этом устройстве: не дошедшее до облака не пропадает при перезагрузке;
+  //  · облако берёт ограниченный объём — следим заранее и предупреждаем, а не ловим ошибку.
+  const BK = { at: null, base: null, sig: null, sent: new Set(), ver: 0, savedVer: 0, saving: false, t: 0, t0: 0, kt: 0, fail: 0, errAt: 0, over: false, pend: null, show: false };
+  const NBKEY = 'ek_nb2';
+  const nbDirty = () => BK.ver !== BK.savedVer;
+  const bookRow = (d) => !!(d && typeof d === 'object' && (Array.isArray(d.books) || Array.isArray(d.pages)));
+  // версия не новее той, что уже здесь (запоздавшее живое обновление) — её не берём
+  const tsMs = (s) => { const t = Date.parse(s || ''); return isNaN(t) ? 0 : t; };
+  const nbOld = (at) => !!(at && BK.at && (at === BK.at || (tsMs(at) && tsMs(BK.at) && tsMs(at) < tsMs(BK.at))));
+  function nbKeep(now) {
+    clearTimeout(BK.kt); BK.kt = 0;
+    const f = () => { if (NT.book && NT.st === 'on') store.set(NBKEY, { me: myHero(), at: BK.at, base: BK.base, dirty: nbDirty(), shelf: EkNotes.pack(NT.book) }); };
+    if (now) f(); else BK.kt = setTimeout(f, 700);
+  }
+  // открытая страница и блокнот — свои: чужая версия их не переключает
+  function nbView() { const S2 = NT.book; return { cur: S2.cur, at: new Map(S2.books.map((b) => [b.id, b.pages[b.at] && b.pages[b.at].id])) }; }
+  function nbRestore(v) { const S2 = NT.book; if (S2.books.some((b) => b.id === v.cur)) S2.cur = v.cur; S2.books.forEach((b) => { const i = b.pages.findIndex((p) => p.id === v.at.get(b.id)); if (i >= 0) b.at = i; }); }
+  function nbShow() {
+    if (NT.tab !== 'book' || !NT.ctl || !NT.ctl.busy) { BK.show = false; return; }
+    BK.show = !NT.ctl.refresh();   // пишут или рисуют — покажем, как закончат
+  }
+  setInterval(() => { if (BK.show) nbShow(); }, 800);
+  // пришла версия блокнота из облака (не своя)
+  function nbTake(row) {
+    if (!row || !bookRow(row.data) || !NT.book) return;
+    if (BK.saving) { BK.pend = row; return; }   // сохранение в пути — разберёмся, когда вернётся ответ
+    if (nbOld(row.updated_at)) return;
+    const theirs = EkNotes.normShelf(EkNotes.cloneShelf(row.data)), v = nbView();
+    if (nbDirty()) { EkNotes.adopt(NT.book, EkNotes.merge3(BK.base, NT.book, theirs)); BK.ver++; }   // здесь есть свои правки — сливаем
+    else EkNotes.adopt(NT.book, theirs);
+    nbRestore(v);
+    BK.base = EkNotes.skel(theirs); BK.at = row.updated_at || BK.at; BK.sig = EkNotes.shelfSig(theirs); seenN['book:' + myHero()] = BK.at;
+    nbKeep(); nbShow();
+    if (nbDirty()) nbSoon(400);
+  }
+  function nbSoon(ms) {
+    clearTimeout(BK.t); if (!BK.t0) BK.t0 = Date.now();
+    const wait = Date.now() - BK.t0 > 8000 ? 0 : ms != null ? ms : 1500;   // пишут без остановки — всё равно сохраняем раз в 8 секунд
+    BK.t = setTimeout(nbSave, wait);
+  }
+  async function nbSave() {
+    clearTimeout(BK.t); BK.t = 0;
+    if (NT.st !== 'on' || !NT.book || !sb) return;
+    if (BK.saving) { BK.again = true; return; }
+    const id = 'book:' + myHero();
+    let sig = EkNotes.shelfSig(NT.book);
+    if (sig === BK.sig && BK.at) { BK.savedVer = BK.ver; BK.t0 = 0; nbKeep(); return; }   // только листали — облаку сообщать нечего
+    if (EkNotes.sizeOf(NT.book) > EkNotes.LIMIT) {
+      if (!BK.over) note('Блокноты не помещаются в облако: сотри старые рисунки или вырви ненужные страницы. Пока всё хранится на этом устройстве.', 'bad');
+      BK.over = true; BK.t0 = 0; nbKeep(); return;
+    }
+    BK.over = false; BK.saving = true; BK.again = false;
+    let ok = false;
+    try {
+      for (let tries = 0; tries < 4 && !ok; tries++) {
+        const ver = BK.ver, packed = EkNotes.pack(NT.book), rev = EkNotes.uid();
+        sig = EkNotes.shelfSig(packed);
+        BK.sent.add(rev); if (BK.sent.size > 80) BK.sent.delete(BK.sent.values().next().value);
+        const data = Object.assign({}, packed, { rev });
+        const r = BK.at ? await sb.from('notes').update({ data }).eq('id', id).eq('updated_at', BK.at).select('updated_at')
+          : await sb.from('notes').upsert({ id, data }).select('updated_at');
+        if (r.error) throw r.error;
+        if (r.data && r.data.length) {
+          BK.at = r.data[0].updated_at; seenN[id] = BK.at; BK.base = EkNotes.skel(packed); BK.sig = sig; BK.savedVer = ver; ok = true;
+          break;
+        }
+        // в облаке уже другая версия (писал Мастер) — забираем, сливаем и пробуем ещё раз
+        const q = await sb.from('notes').select('*').eq('id', id).maybeSingle(); if (q.error) throw q.error;
+        if (!q.data) { BK.at = null; continue; }
+        const theirs = EkNotes.normShelf(EkNotes.cloneShelf(q.data.data || {})), v = nbView();
+        EkNotes.adopt(NT.book, EkNotes.merge3(BK.base, NT.book, theirs)); nbRestore(v);
+        BK.base = EkNotes.skel(theirs); BK.at = q.data.updated_at; seenN[id] = BK.at; BK.sig = EkNotes.shelfSig(theirs); BK.ver++;
+        BK.show = true;
+      }
+      BK.fail = 0;
+    } catch (e) {
+      BK.fail++;
+      const msg = String((e && (e.message || e.code)) || e), big = (e && e.code === '23514') || /notes_size_ok/.test(msg);
+      if (big) BK.over = true;
+      if (Date.now() - BK.errAt > 60000) { BK.errAt = Date.now(); note(big ? 'Блокноты не помещаются в облако: сотри старые рисунки или вырви ненужные страницы. Пока всё хранится на этом устройстве.' : 'Блокнот пока не сохранился в облако (' + msg + '). Копия есть на этом устройстве — попробую ещё раз.', 'bad'); }
+    }
+    BK.saving = false; BK.t0 = 0; nbKeep();
+    if (BK.show) nbShow();
+    const pend = BK.pend; BK.pend = null;
+    if (pend && !nbOld(pend.updated_at)) { nbTake(pend); return; }
+    if (BK.again || nbDirty()) { if (ok || !BK.fail) nbSoon(); else if (!BK.over) nbSoon(Math.min(60000, 4000 * Math.pow(2, BK.fail - 1))); }
+  }
   async function ntInit() {
     if (NT.st === 'on' || NT.st === 'load' || !window.EkNotes) return;
     NT.st = 'load'; const me = myHero();
@@ -1065,9 +1156,14 @@
       const { data, error } = await sb.from('notes').select('*');
       if (error) throw error;
       const rows = {}; (data || []).forEach((r) => { rows[r.id] = r; if (r.updated_at) seenN[r.id] = r.updated_at; });
-      const bk = rows['book:' + me] && rows['book:' + me].data;
-      NT.book = bk && (Array.isArray(bk.books) || Array.isArray(bk.pages)) ? shelfOf(bk) : blankBook();
-      NT.mySig = EkNotes.shelfSig(NT.book);
+      const row = rows['book:' + me], cloud = row && bookRow(row.data) ? EkNotes.normShelf(EkNotes.cloneShelf(row.data)) : null;
+      // на этом устройстве остались правки, не дошедшие до облака (закрыли вкладку, пропала связь)?
+      const loc = store.get(NBKEY, null), mine = loc && loc.me === me && loc.dirty && loc.shelf && bookRow(loc.shelf) ? EkNotes.normShelf(loc.shelf) : null;
+      if (cloud) { BK.base = EkNotes.skel(cloud); BK.at = row.updated_at; BK.sig = EkNotes.shelfSig(cloud); }
+      if (mine) { NT.book = !cloud || loc.at === row.updated_at ? mine : EkNotes.merge3(loc.base || null, mine, cloud); BK.ver = 1; }
+      else NT.book = cloud ? EkNotes.cloneShelf(cloud) : blankBook();
+      NT.book = EkNotes.normShelf(NT.book);
+      const c = store.get('ek_book_cur', null); if (c && NT.book.books.some((b) => b.id === c)) NT.book.cur = c;
       const doc = EkNotes.fixBoard(rows.board ? rows.board.data : {});
       // несохранённый черновик доски переживает перезагрузку страницы
       const dr = store.get('ek_board_draft', null);
@@ -1076,72 +1172,45 @@
       NT.st = 'on';
       if (!NT.ch) NT.ch = sb.channel('notes').on('postgres_changes', { event: '*', schema: 'public', table: 'notes' }, (p) => ntRow(p.new)).subscribe();
       if (!NT.poll) NT.poll = setInterval(ntPoll, 30000);
+      if (nbDirty()) nbSoon(300); else nbKeep();
     } catch (e) {
       NT.st = NOTAB(e) ? 'nosql' : 'err'; NT.err = e.message || String(e);
-      NT.book = shelfOf(store.get('ek_book_local', null) || {});    // пока облако не готово — блокноты хранятся на этом устройстве
+      NT.book = EkNotes.normShelf(store.get('ek_book_local', null) || {});    // пока облако не готово — блокноты хранятся на этом устройстве
     }
     ntPaint();
   }
-  // ---------- блокнот: надёжная связь с облаком ----------
   //  · большое изменение (много рисунков) живые обновления присылают без содержимого — тогда забираем строку сами;
-  //  · раз в 30 секунд сверяемся с облаком: если живое обновление потерялось, всё равно подтянемся;
-  //  · пока здесь пишут, чужая версия ждёт и потом сливается постранично — ничего не затирается.
-  const seenN = {};
-  let ntPend = null;
+  //  · раз в 30 секунд сверяемся с облаком: если живое обновление потерялось, всё равно подтянемся.
   async function ntFetch(id) { try { const { data } = await sb.from('notes').select('*').eq('id', id).maybeSingle(); if (data && data.data) ntRow(data); } catch (e) {} }
   async function ntPoll() {
     if (NT.st !== 'on' || document.hidden || !sb) return;
-    try { const { data } = await sb.from('notes').select('id, updated_at'); (data || []).forEach((r) => { if ((r.id === 'board' || r.id === 'book:' + myHero()) && r.updated_at && r.updated_at !== seenN[r.id]) ntFetch(r.id); }); } catch (e) {}
+    try { const { data } = await sb.from('notes').select('id, updated_at'); (data || []).forEach((r) => { if ((r.id === 'board' || r.id === 'book:' + myHero()) && r.updated_at && r.updated_at !== seenN[r.id] && !(r.id !== 'board' && r.updated_at === BK.at)) ntFetch(r.id); }); } catch (e) {}
   }
-  const ntTyping = () => { const a = document.activeElement; return !!(NT.tab === 'book' && NT.el && a && NT.el.contains(a) && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))); };   // именно печатают, а не просто нажали кнопку
-  function ntTakeBook(d) {
-    const dirty = !!bookT || EkNotes.shelfSig(NT.book) !== NT.mySig;   // есть свои правки, ещё не ушедшие в облако
-    NT.book = dirty ? EkNotes.mergeShelf(NT.book, d) : shelfOf(d);
-    NT.mySig = EkNotes.shelfSig(EkNotes.normShelf(EkNotes.clone(d)));
-    if (dirty) bookChanged();
-    if (NT.tab === 'book') ntRemountBook();
-  }
-  setInterval(() => { if (ntPend && !ntTyping()) { const d = ntPend; ntPend = null; ntTakeBook(d); } }, 1000);
   function ntRow(row) {
     if (!row || !row.id) return;
     const me = myHero();
     if ((row.id === 'board' || row.id === 'book:' + me) && (!row.data || typeof row.data !== 'object')) { ntFetch(row.id); return; }
-    if (row.updated_at) seenN[row.id] = row.updated_at;
     if (row.id === 'board') {
+      if (row.updated_at) seenN[row.id] = row.updated_at;
       const doc = EkNotes.fixBoard(row.data || {});
       const ops = NT.base && NT.cur ? EkNotes.diff(NT.base, NT.cur) : { n: 0 };
       NT.base = EkNotes.clone(doc); NT.cur = ops.n ? EkNotes.apply(doc, ops) : EkNotes.clone(doc);
       if (NT.ctl && NT.tab === 'board') { NT.ctl.refresh(); ntSave(); }
-    } else if (row.id === 'book:' + me && row.data && (Array.isArray(row.data.books) || Array.isArray(row.data.pages))) {
-      if (EkNotes.shelfSig(EkNotes.normShelf(EkNotes.clone(row.data))) === NT.mySig) return;   // своё же эхо или уже есть
-      if (ntTyping()) { ntPend = row.data; return; }
-      ntTakeBook(row.data);
+    } else if (row.id === 'book:' + me && bookRow(row.data)) {
+      if (row.data.rev && BK.sent.has(row.data.rev)) return;   // своё же эхо
+      nbTake(row);
     }
   }
-  let bookT = 0;
   function bookChanged() {
+    if (!NT.book) return;
     store.set('ek_book_cur', NT.book.cur);
-    if (NT.st !== 'on') { store.set('ek_book_local', NT.book); return; }
-    clearTimeout(bookT); bookT = setTimeout(async () => {
-      bookT = 0;
-      if (ntPend) return;   // пришла чужая версия и ждёт, пока здесь допишут: сольётся и уйдёт вместе
-      const id = 'book:' + myHero();
-      // в облаке есть то, чего здесь ещё нет (например, писал Мастер) — сливаем, а не затираем
-      try {
-        const { data: cr } = await sb.from('notes').select('data, updated_at').eq('id', id).maybeSingle();
-        if (cr && cr.data && cr.updated_at && cr.updated_at !== seenN[id] && EkNotes.shelfSig(EkNotes.normShelf(EkNotes.clone(cr.data))) !== NT.mySig) {
-          seenN[id] = cr.updated_at;
-          if (ntTyping()) ntPend = cr.data; else ntTakeBook(cr.data);   // сольётся и уйдёт следующим заходом
-          return;
-        }
-      } catch (e) {}
-      const sig = EkNotes.shelfSig(NT.book);
-      if (sig === NT.mySig) return;   // только листали — облаку сообщать нечего
-      NT.bookT = Date.now();
-      const r = await sb.from('notes').upsert({ id, data: { books: NT.book.books, cur: NT.book.cur }, updated_at: new Date().toISOString() });
-      if (r.error) note('Блокнот не сохранился: ' + r.error.message, 'bad'); else NT.mySig = sig;
-    }, 1200);
+    BK.ver++;
+    if (NT.st !== 'on') { store.set('ek_book_local', EkNotes.pack(NT.book)); return; }
+    nbKeep(); nbSoon();
   }
+  // ушли со страницы или спрятали вкладку — отправить сразу (копия на устройстве — в любом случае)
+  addEventListener('visibilitychange', () => { if (document.hidden && NT.book && NT.st === 'on') { nbKeep(true); if (nbDirty() && !BK.saving) nbSave(); } });
+  addEventListener('pagehide', () => { if (NT.book && NT.st === 'on') nbKeep(true); });
   async function boardSave() {
     if (NT.busy || NT.st !== 'on') return;
     NT.busy = true; ntSave();
@@ -1166,9 +1235,8 @@
     ['keydown', 'keyup'].forEach((ev) => NT.el.addEventListener(ev, (e) => e.stopPropagation()));
     ntPaint(); return NT.el;
   }
-  function ntRemountBook() { if (NT.tab !== 'book' || !NT.el) return false; if (ntTyping()) return false; ntPaint(); return true; }
   function ntPaint() {
-    const B = NT.el; if (!B) return; B.innerHTML = ''; NT.ctl = null;
+    const B = NT.el; if (!B) return; if (NT.ctl && NT.ctl.destroy) NT.ctl.destroy(); B.innerHTML = ''; NT.ctl = null; BK.show = false;
     const tb = mkEl('div', 'nt-tabs');
     [['book', '📓 Мои блокноты'], ['board', '📌 Общая доска']].forEach(([id, t]) => { const b = mkEl('button', id === NT.tab ? 'on' : '', t); b.type = 'button'; b.dataset.nt = id; b.addEventListener('click', () => { if (NT.tab === id) return; NT.tab = id; store.set('ek_nt_tab', id); ntPaint(); }); tb.appendChild(b); });
     B.appendChild(tb);
@@ -1176,7 +1244,7 @@
     if (NT.st !== 'on') B.appendChild(mkEl('p', 'nt-warn', NT.st === 'nosql' ? 'Заметки в облаке ещё не включены (Мастеру нужно запустить файл 03_zametki.sql). Пока блокнот хранится только на этом устройстве, а общей доски нет.' : 'Нет связи с заметками: ' + NT.err));
     const me = myHero();
     if (NT.tab === 'book') {
-      NT.ctl = EkNotes.mountBook(B, { book: NT.book, color: heroCol(me), confirm: ntAsk, prompt: (t, v) => Promise.resolve(window.prompt(t, v)), hint: 'Личные блокноты: их видишь только ты (и Мастер). Выдели слова — маркер, подчёркивание, цвет. 🖌 — рисовать поверх страницы (двумя пальцами — листать текст). Сохраняется само.', onChange: bookChanged });
+      NT.ctl = EkNotes.mountBook(B, { book: NT.book, color: heroCol(me), confirm: ntAsk, prompt: (t, v) => Promise.resolve(window.prompt(t, v)), limit: NT.st === 'on' ? EkNotes.LIMIT : 0, hint: 'Личные блокноты: их видишь только ты (и Мастер). Выдели слова — маркер, подчёркивание, цвет. 🖌 — рисовать поверх страницы (двумя пальцами — листать текст). Сохраняется само.', onChange: bookChanged });
       return;
     }
     if (NT.st !== 'on') return;
