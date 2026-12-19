@@ -9,7 +9,7 @@
   const app = document.getElementById('app');
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
-  const HEROES = ['p0', 'p1', 'p2'];
+  const HEROES = ['p0', 'p1', 'p2', 'p3'];
   const WH = [['Серый', '0', '#9aa0a6'], ['Бирюзовый', 'I', '#3fc7c0'], ['Синий', 'II', '#3c7be0'], ['Индиго', 'III', '#5b4bd1'], ['Фиолетовый', 'IV', '#9b4fd6'], ['Розовый', 'V', '#e86aa6'], ['Красный', 'VI', '#d8323f'], ['Красно-чёрный', 'VII', '#7a0f18']];
   const RAR = ['', 'обычный', 'редкий', 'эпический', 'легендарный', 'мифический'];
   const TABS = [['rolls', '🎲', 'Броски'], ['me', '◆', 'Я'], ['style', '🎴', 'Стили'], ['bag', '🎒', 'Вещи'], ['board', '📌', 'Заказы'], ['fight', '⚔', 'Бой'], ['team', '👥', 'Отряд'], ['notes', '📓', 'Заметки'], ['event', '🎃', 'Ивент'], ['journal', '📜', 'Журнал']];
