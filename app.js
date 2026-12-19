@@ -9,7 +9,7 @@
   const app = document.getElementById('app');
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
-  const HEROES = ['p0', 'p1', 'p2'];
+  const HEROES = ['p0', 'p1', 'p2', 'p3'];
   const WH = [['Серый', '0', '#9aa0a6'], ['Бирюзовый', 'I', '#3fc7c0'], ['Синий', 'II', '#3c7be0'], ['Индиго', 'III', '#5b4bd1'], ['Фиолетовый', 'IV', '#9b4fd6'], ['Розовый', 'V', '#e86aa6'], ['Красный', 'VI', '#d8323f'], ['Красно-чёрный', 'VII', '#7a0f18']];
   const RAR = ['', 'обычный', 'редкий', 'эпический', 'легендарный', 'мифический'];
   const TABS = [['rolls', '🎲', 'Броски'], ['me', '◆', 'Я'], ['style', '🎴', 'Стили'], ['bag', '🎒', 'Вещи'], ['board', '📌', 'Заказы'], ['fight', '⚔', 'Бой'], ['team', '👥', 'Отряд'], ['notes', '📓', 'Заметки'], ['event', '🎃', 'Ивент'], ['journal', '📜', 'Журнал']];
@@ -225,6 +225,7 @@
     }
     if (a.kind === 'look') { busy(null); if (r.ok) { note('Облик сохранён ✓', 'good'); beep(660, 0.15, 0.05); setTimeout(() => beep(990, 0.2, 0.05), 110); buzz(30); } else note('Облик не сохранился: ' + (r.why || 'неизвестно'), 'bad'); soft(); }
     if (a.kind === 'style') stResult(a);
+    if (a.kind === 'king') { busy(null); if (r.ok) { kaDone(); note('Оно проявилось.', 'kc'); } else { KA.click = false; note(r.why || 'Ничего не произошло.', 'bad'); } }
     if (a.kind === 'pumpkin') { busy(null); if (r.ok) { note(r.pot ? '🎃 +' + r.n + ' 🍬 в общий котёл!' + (r.left != null ? ' Сегодня ещё ' + r.left : '') : '🎃 +' + r.n + ' 🍬 — тыква поймана!', 'good'); beep(880, 0.2); setTimeout(() => beep(1320, 0.3), 120); buzz([40, 30, 40]); } else note('Тыква: ' + (r.why || 'не засчитана'), 'bad'); }
   }
   // ---------- графика: авто / красиво / плавно ----------
@@ -261,6 +262,67 @@
       if (S.busy) return; busy('🎃 Тыква поймана!', 'Мастер считает конфеты…');
       if (!(await ask('pumpkin', { id: p.id }))) busy(null);
     });
+  }
+  // ---------- аура: появляется редко и сама по себе; нажать — и что-то проявится ----------
+  const KA = { el: null, click: false };
+  const kaQ = () => { const me = myHero(), H = me && S.heroes[me]; return (H && H.kc && H.kc.a) ? H.kc : null; };
+  const kaOn = () => !!kaQ();
+  function kaDone() { store.set('ek_kc_a', 0); if (KA.el) { const el = KA.el; KA.el = null; el.classList.add('got'); setTimeout(() => el.remove(), 800); } KA.click = false; }
+  setInterval(() => {
+    if (!kaOn()) { if (KA.el && !KA.click) { KA.el.remove(); KA.el = null; } const me = myHero(); if (me && S.heroes[me] && S.heroes[me].name && store.get('ek_kc_a', 0)) store.set('ek_kc_a', 0); return; }
+    if (KA.el || !gmOn()) return;
+    if (store.get('ek_kc_a', 0) || (!document.hidden && Math.random() < (+kaQ().p || 0))) kaSpawn();
+  }, 1000);
+  function kaSpawn() {
+    store.set('ek_kc_a', 1);
+    const el = document.createElement('button'); el.type = 'button'; el.className = 'kca'; el.setAttribute('aria-label', '…');
+    const cv = document.createElement('canvas'); el.appendChild(cv); document.body.appendChild(el); KA.el = el;
+    const S0 = Math.round(Math.min(innerWidth, innerHeight) * 0.22), D = Math.min(devicePixelRatio || 1, 1.5), sz = Math.round(S0 * 1.4);
+    cv.width = Math.round(sz * D); cv.height = Math.round(sz * D); el.style.width = el.style.height = sz + 'px';
+    const c = cv.getContext('2d'), t0 = performance.now(), ph = Math.random() * 6;
+    beep(110, 0.9, 0.05); setTimeout(() => beep(82, 1.1, 0.05), 260);
+    (function step(now) {
+      if (!el.isConnected) return; const t = (now - t0) / 1000;
+      const x = innerWidth / 2 + Math.sin(t * 0.13 + ph) * innerWidth * 0.3, y = innerHeight * 0.46 + Math.sin(t * 0.17 + ph * 2) * innerHeight * 0.24;
+      el.style.transform = `translate(${x - sz / 2}px, ${y - sz / 2}px)`;
+      c.setTransform(D, 0, 0, D, 0, 0); c.clearRect(0, 0, sz, sz); c.globalAlpha = Math.min(1, t / 1.5);
+      kaDraw(c, sz / 2, sz * 0.44, S0 * 0.5, t, Math.min(1, t / 2));
+      requestAnimationFrame(step);
+    })(t0);
+    el.addEventListener('click', async () => {
+      if (KA.click || S.busy) return; KA.click = true; buzz([60, 40, 90]); beep(70, 0.8, 0.08);
+      if (window.EkTheme) { const rc = el.getBoundingClientRect(); window.EkTheme.burst(rc.left + rc.width / 2, rc.top + rc.height / 2, { cols: ['#ff1a3c', '#ff3fa8', '#3a0008'], n: 40, power: 320, ring: 2 }); }
+      busy('…', '');
+      if (!(await ask('king', { op: 'aura' }))) { busy(null); KA.click = false; }
+    });
+  }
+  // четыре алых глаза, пурпурная ухмылка, осколки
+  function kaDraw(c, cx, cy, s, t, open) {
+    let sd = 77; const r = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+    const pulse = 0.5 + 0.5 * Math.sin(t * 5), TAU = Math.PI * 2;
+    const glow = (x, y, R, col, a) => { const g = c.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha *= Math.max(0, Math.min(1, a)); c.fillStyle = g; c.fillRect(x - R, y - R, R * 2, R * 2); c.restore(); };
+    c.save(); c.translate(cx, cy); const A = c.globalAlpha;
+    glow(0, s * 0.15, s * 1.1, 'rgba(255,20,40,.5)', 0.5 + 0.3 * pulse);
+    for (let i = 0; i < 46; i++) {
+      const a = -Math.PI / 2 + (r() - 0.5) * 2.9, d0 = s * (0.15 + r() * 0.45), len = s * (0.18 + r() * 0.5) * (0.85 + 0.15 * Math.sin(t * 7 + i)), w = s * (0.012 + r() * 0.035);
+      const x0 = Math.cos(a) * d0, y0 = Math.sin(a) * d0 + s * 0.2, b1 = (r() - 0.5) * 0.6, x1 = x0 + Math.cos(a + b1) * len, y1 = y0 + Math.sin(a + b1) * len;
+      c.fillStyle = i % 7 === 0 ? '#ff3fa8' : i % 3 === 0 ? '#8a0010' : '#e8101c'; c.globalAlpha = A * (0.55 + 0.45 * r());
+      c.beginPath(); c.moveTo(x0 - Math.sin(a) * w, y0 + Math.cos(a) * w); c.lineTo(x1, y1); c.lineTo(x0 + Math.sin(a) * w, y0 - Math.cos(a) * w); c.closePath(); c.fill();
+    }
+    c.globalAlpha = A;
+    [[-0.22, -0.1, 0.5, 0.34], [0.22, -0.1, -0.5, 0.34], [-0.27, 0.16, 0.62, 0.3], [0.27, 0.16, -0.62, 0.3]].forEach(([ex, ey, rot, sz]) => {
+      const L = sz * s, Wd = L * 0.3 * open; if (Wd < 0.5) return;
+      glow(ex * s, ey * s, L * 1.2, 'rgba(255,16,32,.8)', 0.35 + 0.3 * pulse);
+      c.save(); c.translate(ex * s, ey * s); c.rotate(rot);
+      c.fillStyle = '#ff1a1a'; c.beginPath(); c.moveTo(-L / 2, 0); c.quadraticCurveTo(0, -Wd, L / 2, 0); c.quadraticCurveTo(0, Wd, -L / 2, 0); c.fill();
+      c.fillStyle = '#ff7a6a'; c.globalAlpha = A * (0.5 + 0.4 * pulse); c.beginPath(); c.moveTo(-L * 0.3, 0); c.quadraticCurveTo(0, -Wd * 0.45, L * 0.3, 0); c.quadraticCurveTo(0, Wd * 0.45, -L * 0.3, 0); c.fill();
+      c.globalAlpha = A * 0.85; c.fillStyle = '#5a0006'; c.beginPath(); c.ellipse(L * 0.05, 0, L * 0.035, Wd * 0.5, 0, 0, TAU); c.fill();
+      c.restore(); c.globalAlpha = A;
+    });
+    c.save(); c.translate(0, s * 0.42); const gw = s * 0.42, gh = s * 0.2;
+    glow(0, 0, gw * 1.2, 'rgba(255,63,168,.8)', 0.4 + 0.2 * pulse);
+    c.fillStyle = '#ff4fb0'; c.beginPath(); c.moveTo(-gw, -gh * 0.9); c.lineTo(-gw * 0.15, gh * 0.4); c.lineTo(0, gh); c.lineTo(gw * 0.15, gh * 0.4); c.lineTo(gw, -gh * 0.9); c.lineTo(gw * 0.55, -gh * 0.2); c.lineTo(0, gh * 0.25); c.lineTo(-gw * 0.55, -gh * 0.2); c.closePath(); c.fill();
+    c.restore(); c.restore();
   }
   function onRoll(r) {
     const mine = r.hero === myHero();
@@ -410,7 +472,7 @@
     return `<div class="card hero" style="--hc:${heroCol(me)}"><div class="hrow"><div><h2>${esc(H.name || heroName(me))}</h2><span class="wh" style="--wc:${w[2]}"><i></i>${w[0]} свисток · ${w[1]}</span></div></div>
       ${xpBar(H.xp, true)}${dndBar(H.dnd, true)}${hpBar(H.hp, true)}
       <div class="stats"><div><small>Кошелёк</small>${money(H.wallet)}</div>${hw ? `<div><small>Конфеты</small><b>🍬 ${H.candy || 0}</b></div>` : ''}${H.stats ? `<div><small>Бросков</small><b>${H.stats.rolls}</b></div><div><small>Двадцаток</small><b>${H.stats.n20}</b></div><div><small>Единиц</small><b>${H.stats.n1}</b></div><div><small>Средний</small><b>${H.stats.avg || '—'}</b></div>` : ''}</div></div>
-      ${vCal(H)}${vLook(H, me)}
+      ${vCal(H)}${vKing(H)}${vLook(H, me)}
       ${bf.length ? `<div class="card buffs"><small>Действует сейчас</small><p>${bf.map(esc).join(' · ')}</p></div>` : ''}
       ${items.length || hw ? `<h3>Сладости и предметы ивента</h3>${hwItems(H)}` : ''}
       <h3 class="sec-h"><button type="button" class="sec-tg" data-sec="ach">Достижения · ${(H.ach || []).length}${H.achTotal ? ' из ' + H.achTotal : ''}<em>${achOpen() ? 'свернуть ▴' : 'показать ▾'}</em></button></h3>
@@ -800,6 +862,20 @@
       <p class="note">Способности включает Мастер — попроси его. Короткий отдых — Раскол −1 · долгий — −3, и «Каламити» снова готова.</p></div>`;
   }
 
+  // ---------- Король проклятий: карточка сосуда ----------
+  function vKing(H) {
+    const Q = H.kc, G = S.game.kc; if (!Q || !Q.c || !G || !G.txt) return '';
+    const T = G.txt[Q.c === 'k' ? 'k' : 'v'], mx = G.max || 10, pw = Math.max(0, Math.min(mx, Q.pw | 0));
+    const busyQ = Q.q > 0;
+    const st = { p1: '', lend: Q.lend ? 'рука уже здесь' : busyQ ? 'занято' : 'готова', vow: busyQ && Q.q0 === 'cap' ? 'обет держится' : busyQ || Q.lend ? 'занято' : 'готов', strike: Q.strike ? 'после отдыха' : 'готов', ult: Q.cb > 0 ? 'тело у Короля · ' + Q.cb : Q.ult ? 'после долгого отдыха' : busyQ || Q.lend ? 'занято' : 'готово' };
+    const row = (id, kind) => { const t = T[id]; if (!t) return ''; return `<li class="${kind}"><div><b>${esc(t[0])}</b>${st[id] ? `<em class="${/^готов/.test(st[id]) ? 'ok' : ''}">${esc(st[id])}</em>` : ''}</div><p>${esc(t[1])}</p><div class="clgb"><span class="g">＋ ${esc(t[2])}</span><span class="b">− ${esc(t[3])}</span></div></li>`; };
+    return `<h3>王 Король проклятий <small>${esc(T.name)} · не снимается</small></h3><div class="card clc kcc ${pw >= 7 || Q.cb ? 'hot' : ''}">
+      <div class="clg"><span>Власть</span><div class="clp">${Array.from({ length: mx }, (_, i) => `<i class="${i < pw ? 'on' : ''}"></i>`).join('')}</div><b>${pw}/${mx}</b></div>
+      <p class="note">${Q.cb ? 'Тело сейчас у Короля.' : pw >= 7 ? 'Он почти у руля. На десяти тело забирает Король.' : 'На десяти тело забирает Король.'}</p>
+      <h4>Пассивка</h4><ul class="cll">${row('p1', 'pas')}</ul><h4>Способности</h4><ul class="cll">${row('lend', 'ab')}${row('vow', 'ab')}${row('strike', 'ab')}${row('ult', 'ab ult')}</ul>
+      <p class="note">Способности включает Мастер — попроси его. ${esc(T.rest)}</p></div>`;
+  }
+
   // ---------- стили атаки ----------
   const ST = { el: null, sel: 0, swapFrom: null, openR: {}, openS: {}, spin: null, frozen: null, parts: [], raf: 0, VS: null };
   const SPIN_T = 4.4, SFX_PEAK = 1.55;
@@ -1050,14 +1126,105 @@
   }
 
   // ---------- заметки: личный блокнот и общая доска ----------
-  const NT = { el: null, st: 'off', err: '', tab: store.get('ek_nt_tab', 'book'), book: null, base: null, cur: null, view: store.get('ek_bview', null), ch: null, busy: false, ctl: null, bookT: 0 };
+  const NT = { el: null, st: 'off', err: '', tab: store.get('ek_nt_tab', 'book'), book: null, base: null, cur: null, view: store.get('ek_bview', null), ch: null, busy: false, ctl: null };
   const NOTAB = (e) => /42P01|PGRST20[0-9]|relation .*notes.* does not exist|Could not find the table/i.test(((e && (e.code || '')) + ' ' + (e && e.message || '')));
   const ntDirty = () => !!(NT.base && NT.cur) && EkNotes.diff(NT.base, NT.cur).n > 0;
   const ntDraft = () => { try { store.set('ek_board_draft', { base: NT.base, cur: NT.cur, me: myHero() }); } catch (e) {} };
   const ntName = (k) => (k === 'main' ? 'Мастер' : heroName(k));
   const ntAsk = (t) => Promise.resolve(window.confirm(t));
   const blankBook = () => EkNotes.normShelf({});
-  const shelfOf = (d) => { const S2 = EkNotes.normShelf(EkNotes.clone(d)); const c = store.get('ek_book_cur', null); if (c && S2.books.some((b) => b.id === c)) S2.cur = c; return S2; };
+  const seenN = {};
+  // ---------- блокнот: связь с облаком ----------
+  //  · каждое сохранение помечено своей меткой (rev): своё же эхо из облака узнаётся сразу и блокнот не перерисовывается;
+  //  · сохраняем «если в облаке всё ещё та версия, от которой начинали»: если Мастер успел записать своё —
+  //    забираем его версию, сливаем постранично и сохраняем снова, ничего не затирая;
+  //  · копия блокнота всегда лежит и на этом устройстве: не дошедшее до облака не пропадает при перезагрузке;
+  //  · облако берёт ограниченный объём — следим заранее и предупреждаем, а не ловим ошибку.
+  const BK = { at: null, base: null, sig: null, sent: new Set(), ver: 0, savedVer: 0, saving: false, t: 0, t0: 0, kt: 0, fail: 0, errAt: 0, over: false, pend: null, show: false };
+  const NBKEY = 'ek_nb2';
+  const nbDirty = () => BK.ver !== BK.savedVer;
+  const bookRow = (d) => !!(d && typeof d === 'object' && (Array.isArray(d.books) || Array.isArray(d.pages)));
+  // версия не новее той, что уже здесь (запоздавшее живое обновление) — её не берём
+  const tsMs = (s) => { const t = Date.parse(s || ''); return isNaN(t) ? 0 : t; };
+  const nbOld = (at) => !!(at && BK.at && (at === BK.at || (tsMs(at) && tsMs(BK.at) && tsMs(at) < tsMs(BK.at))));
+  function nbKeep(now) {
+    clearTimeout(BK.kt); BK.kt = 0;
+    const f = () => { if (NT.book && NT.st === 'on') store.set(NBKEY, { me: myHero(), at: BK.at, base: BK.base, dirty: nbDirty(), shelf: EkNotes.pack(NT.book) }); };
+    if (now) f(); else BK.kt = setTimeout(f, 700);
+  }
+  // открытая страница и блокнот — свои: чужая версия их не переключает
+  function nbView() { const S2 = NT.book; return { cur: S2.cur, at: new Map(S2.books.map((b) => [b.id, b.pages[b.at] && b.pages[b.at].id])) }; }
+  function nbRestore(v) { const S2 = NT.book; if (S2.books.some((b) => b.id === v.cur)) S2.cur = v.cur; S2.books.forEach((b) => { const i = b.pages.findIndex((p) => p.id === v.at.get(b.id)); if (i >= 0) b.at = i; }); }
+  function nbShow() {
+    if (NT.tab !== 'book' || !NT.ctl || !NT.ctl.busy) { BK.show = false; return; }
+    BK.show = !NT.ctl.refresh();   // пишут или рисуют — покажем, как закончат
+  }
+  setInterval(() => { if (BK.show) nbShow(); }, 800);
+  // пришла версия блокнота из облака (не своя)
+  function nbTake(row) {
+    if (!row || !bookRow(row.data) || !NT.book) return;
+    if (BK.saving) { BK.pend = row; return; }   // сохранение в пути — разберёмся, когда вернётся ответ
+    if (nbOld(row.updated_at)) return;
+    const theirs = EkNotes.normShelf(EkNotes.cloneShelf(row.data)), v = nbView();
+    if (nbDirty()) { EkNotes.adopt(NT.book, EkNotes.merge3(BK.base, NT.book, theirs)); BK.ver++; }   // здесь есть свои правки — сливаем
+    else EkNotes.adopt(NT.book, theirs);
+    nbRestore(v);
+    BK.base = EkNotes.skel(theirs); BK.at = row.updated_at || BK.at; BK.sig = EkNotes.shelfSig(theirs); seenN['book:' + myHero()] = BK.at;
+    nbKeep(); nbShow();
+    if (nbDirty()) nbSoon(400);
+  }
+  function nbSoon(ms) {
+    clearTimeout(BK.t); if (!BK.t0) BK.t0 = Date.now();
+    const wait = Date.now() - BK.t0 > 8000 ? 0 : ms != null ? ms : 1500;   // пишут без остановки — всё равно сохраняем раз в 8 секунд
+    BK.t = setTimeout(nbSave, wait);
+  }
+  async function nbSave() {
+    clearTimeout(BK.t); BK.t = 0;
+    if (NT.st !== 'on' || !NT.book || !sb) return;
+    if (BK.saving) { BK.again = true; return; }
+    const id = 'book:' + myHero();
+    let sig = EkNotes.shelfSig(NT.book);
+    if (sig === BK.sig && BK.at) { BK.savedVer = BK.ver; BK.t0 = 0; nbKeep(); return; }   // только листали — облаку сообщать нечего
+    if (EkNotes.sizeOf(NT.book) > EkNotes.LIMIT) {
+      if (!BK.over) note('Блокноты не помещаются в облако: сотри старые рисунки или вырви ненужные страницы. Пока всё хранится на этом устройстве.', 'bad');
+      BK.over = true; BK.t0 = 0; nbKeep(); return;
+    }
+    BK.over = false; BK.saving = true; BK.again = false;
+    let ok = false;
+    try {
+      for (let tries = 0; tries < 4 && !ok; tries++) {
+        const ver = BK.ver, packed = EkNotes.pack(NT.book), rev = EkNotes.uid();
+        sig = EkNotes.shelfSig(packed);
+        BK.sent.add(rev); if (BK.sent.size > 80) BK.sent.delete(BK.sent.values().next().value);
+        const data = Object.assign({}, packed, { rev });
+        const r = BK.at ? await sb.from('notes').update({ data }).eq('id', id).eq('updated_at', BK.at).select('updated_at')
+          : await sb.from('notes').upsert({ id, data }).select('updated_at');
+        if (r.error) throw r.error;
+        if (r.data && r.data.length) {
+          BK.at = r.data[0].updated_at; seenN[id] = BK.at; BK.base = EkNotes.skel(packed); BK.sig = sig; BK.savedVer = ver; ok = true;
+          break;
+        }
+        // в облаке уже другая версия (писал Мастер) — забираем, сливаем и пробуем ещё раз
+        const q = await sb.from('notes').select('*').eq('id', id).maybeSingle(); if (q.error) throw q.error;
+        if (!q.data) { BK.at = null; continue; }
+        const theirs = EkNotes.normShelf(EkNotes.cloneShelf(q.data.data || {})), v = nbView();
+        EkNotes.adopt(NT.book, EkNotes.merge3(BK.base, NT.book, theirs)); nbRestore(v);
+        BK.base = EkNotes.skel(theirs); BK.at = q.data.updated_at; seenN[id] = BK.at; BK.sig = EkNotes.shelfSig(theirs); BK.ver++;
+        BK.show = true;
+      }
+      BK.fail = 0;
+    } catch (e) {
+      BK.fail++;
+      const msg = String((e && (e.message || e.code)) || e), big = (e && e.code === '23514') || /notes_size_ok/.test(msg);
+      if (big) BK.over = true;
+      if (Date.now() - BK.errAt > 60000) { BK.errAt = Date.now(); note(big ? 'Блокноты не помещаются в облако: сотри старые рисунки или вырви ненужные страницы. Пока всё хранится на этом устройстве.' : 'Блокнот пока не сохранился в облако (' + msg + '). Копия есть на этом устройстве — попробую ещё раз.', 'bad'); }
+    }
+    BK.saving = false; BK.t0 = 0; nbKeep();
+    if (BK.show) nbShow();
+    const pend = BK.pend; BK.pend = null;
+    if (pend && !nbOld(pend.updated_at)) { nbTake(pend); return; }
+    if (BK.again || nbDirty()) { if (ok || !BK.fail) nbSoon(); else if (!BK.over) nbSoon(Math.min(60000, 4000 * Math.pow(2, BK.fail - 1))); }
+  }
   async function ntInit() {
     if (NT.st === 'on' || NT.st === 'load' || !window.EkNotes) return;
     NT.st = 'load'; const me = myHero();
@@ -1065,9 +1232,14 @@
       const { data, error } = await sb.from('notes').select('*');
       if (error) throw error;
       const rows = {}; (data || []).forEach((r) => { rows[r.id] = r; if (r.updated_at) seenN[r.id] = r.updated_at; });
-      const bk = rows['book:' + me] && rows['book:' + me].data;
-      NT.book = bk && (Array.isArray(bk.books) || Array.isArray(bk.pages)) ? shelfOf(bk) : blankBook();
-      NT.mySig = EkNotes.shelfSig(NT.book);
+      const row = rows['book:' + me], cloud = row && bookRow(row.data) ? EkNotes.normShelf(EkNotes.cloneShelf(row.data)) : null;
+      // на этом устройстве остались правки, не дошедшие до облака (закрыли вкладку, пропала связь)?
+      const loc = store.get(NBKEY, null), mine = loc && loc.me === me && loc.dirty && loc.shelf && bookRow(loc.shelf) ? EkNotes.normShelf(loc.shelf) : null;
+      if (cloud) { BK.base = EkNotes.skel(cloud); BK.at = row.updated_at; BK.sig = EkNotes.shelfSig(cloud); }
+      if (mine) { NT.book = !cloud || loc.at === row.updated_at ? mine : EkNotes.merge3(loc.base || null, mine, cloud); BK.ver = 1; }
+      else NT.book = cloud ? EkNotes.cloneShelf(cloud) : blankBook();
+      NT.book = EkNotes.normShelf(NT.book);
+      const c = store.get('ek_book_cur', null); if (c && NT.book.books.some((b) => b.id === c)) NT.book.cur = c;
       const doc = EkNotes.fixBoard(rows.board ? rows.board.data : {});
       // несохранённый черновик доски переживает перезагрузку страницы
       const dr = store.get('ek_board_draft', null);
@@ -1076,72 +1248,45 @@
       NT.st = 'on';
       if (!NT.ch) NT.ch = sb.channel('notes').on('postgres_changes', { event: '*', schema: 'public', table: 'notes' }, (p) => ntRow(p.new)).subscribe();
       if (!NT.poll) NT.poll = setInterval(ntPoll, 30000);
+      if (nbDirty()) nbSoon(300); else nbKeep();
     } catch (e) {
       NT.st = NOTAB(e) ? 'nosql' : 'err'; NT.err = e.message || String(e);
-      NT.book = shelfOf(store.get('ek_book_local', null) || {});    // пока облако не готово — блокноты хранятся на этом устройстве
+      NT.book = EkNotes.normShelf(store.get('ek_book_local', null) || {});    // пока облако не готово — блокноты хранятся на этом устройстве
     }
     ntPaint();
   }
-  // ---------- блокнот: надёжная связь с облаком ----------
   //  · большое изменение (много рисунков) живые обновления присылают без содержимого — тогда забираем строку сами;
-  //  · раз в 30 секунд сверяемся с облаком: если живое обновление потерялось, всё равно подтянемся;
-  //  · пока здесь пишут, чужая версия ждёт и потом сливается постранично — ничего не затирается.
-  const seenN = {};
-  let ntPend = null;
+  //  · раз в 30 секунд сверяемся с облаком: если живое обновление потерялось, всё равно подтянемся.
   async function ntFetch(id) { try { const { data } = await sb.from('notes').select('*').eq('id', id).maybeSingle(); if (data && data.data) ntRow(data); } catch (e) {} }
   async function ntPoll() {
     if (NT.st !== 'on' || document.hidden || !sb) return;
-    try { const { data } = await sb.from('notes').select('id, updated_at'); (data || []).forEach((r) => { if ((r.id === 'board' || r.id === 'book:' + myHero()) && r.updated_at && r.updated_at !== seenN[r.id]) ntFetch(r.id); }); } catch (e) {}
+    try { const { data } = await sb.from('notes').select('id, updated_at'); (data || []).forEach((r) => { if ((r.id === 'board' || r.id === 'book:' + myHero()) && r.updated_at && r.updated_at !== seenN[r.id] && !(r.id !== 'board' && r.updated_at === BK.at)) ntFetch(r.id); }); } catch (e) {}
   }
-  const ntTyping = () => { const a = document.activeElement; return !!(NT.tab === 'book' && NT.el && a && NT.el.contains(a) && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))); };   // именно печатают, а не просто нажали кнопку
-  function ntTakeBook(d) {
-    const dirty = !!bookT || EkNotes.shelfSig(NT.book) !== NT.mySig;   // есть свои правки, ещё не ушедшие в облако
-    NT.book = dirty ? EkNotes.mergeShelf(NT.book, d) : shelfOf(d);
-    NT.mySig = EkNotes.shelfSig(EkNotes.normShelf(EkNotes.clone(d)));
-    if (dirty) bookChanged();
-    if (NT.tab === 'book') ntRemountBook();
-  }
-  setInterval(() => { if (ntPend && !ntTyping()) { const d = ntPend; ntPend = null; ntTakeBook(d); } }, 1000);
   function ntRow(row) {
     if (!row || !row.id) return;
     const me = myHero();
     if ((row.id === 'board' || row.id === 'book:' + me) && (!row.data || typeof row.data !== 'object')) { ntFetch(row.id); return; }
-    if (row.updated_at) seenN[row.id] = row.updated_at;
     if (row.id === 'board') {
+      if (row.updated_at) seenN[row.id] = row.updated_at;
       const doc = EkNotes.fixBoard(row.data || {});
       const ops = NT.base && NT.cur ? EkNotes.diff(NT.base, NT.cur) : { n: 0 };
       NT.base = EkNotes.clone(doc); NT.cur = ops.n ? EkNotes.apply(doc, ops) : EkNotes.clone(doc);
       if (NT.ctl && NT.tab === 'board') { NT.ctl.refresh(); ntSave(); }
-    } else if (row.id === 'book:' + me && row.data && (Array.isArray(row.data.books) || Array.isArray(row.data.pages))) {
-      if (EkNotes.shelfSig(EkNotes.normShelf(EkNotes.clone(row.data))) === NT.mySig) return;   // своё же эхо или уже есть
-      if (ntTyping()) { ntPend = row.data; return; }
-      ntTakeBook(row.data);
+    } else if (row.id === 'book:' + me && bookRow(row.data)) {
+      if (row.data.rev && BK.sent.has(row.data.rev)) return;   // своё же эхо
+      nbTake(row);
     }
   }
-  let bookT = 0;
   function bookChanged() {
+    if (!NT.book) return;
     store.set('ek_book_cur', NT.book.cur);
-    if (NT.st !== 'on') { store.set('ek_book_local', NT.book); return; }
-    clearTimeout(bookT); bookT = setTimeout(async () => {
-      bookT = 0;
-      if (ntPend) return;   // пришла чужая версия и ждёт, пока здесь допишут: сольётся и уйдёт вместе
-      const id = 'book:' + myHero();
-      // в облаке есть то, чего здесь ещё нет (например, писал Мастер) — сливаем, а не затираем
-      try {
-        const { data: cr } = await sb.from('notes').select('data, updated_at').eq('id', id).maybeSingle();
-        if (cr && cr.data && cr.updated_at && cr.updated_at !== seenN[id] && EkNotes.shelfSig(EkNotes.normShelf(EkNotes.clone(cr.data))) !== NT.mySig) {
-          seenN[id] = cr.updated_at;
-          if (ntTyping()) ntPend = cr.data; else ntTakeBook(cr.data);   // сольётся и уйдёт следующим заходом
-          return;
-        }
-      } catch (e) {}
-      const sig = EkNotes.shelfSig(NT.book);
-      if (sig === NT.mySig) return;   // только листали — облаку сообщать нечего
-      NT.bookT = Date.now();
-      const r = await sb.from('notes').upsert({ id, data: { books: NT.book.books, cur: NT.book.cur }, updated_at: new Date().toISOString() });
-      if (r.error) note('Блокнот не сохранился: ' + r.error.message, 'bad'); else NT.mySig = sig;
-    }, 1200);
+    BK.ver++;
+    if (NT.st !== 'on') { store.set('ek_book_local', EkNotes.pack(NT.book)); return; }
+    nbKeep(); nbSoon();
   }
+  // ушли со страницы или спрятали вкладку — отправить сразу (копия на устройстве — в любом случае)
+  addEventListener('visibilitychange', () => { if (document.hidden && NT.book && NT.st === 'on') { nbKeep(true); if (nbDirty() && !BK.saving) nbSave(); } });
+  addEventListener('pagehide', () => { if (NT.book && NT.st === 'on') nbKeep(true); });
   async function boardSave() {
     if (NT.busy || NT.st !== 'on') return;
     NT.busy = true; ntSave();
@@ -1166,9 +1311,8 @@
     ['keydown', 'keyup'].forEach((ev) => NT.el.addEventListener(ev, (e) => e.stopPropagation()));
     ntPaint(); return NT.el;
   }
-  function ntRemountBook() { if (NT.tab !== 'book' || !NT.el) return false; if (ntTyping()) return false; ntPaint(); return true; }
   function ntPaint() {
-    const B = NT.el; if (!B) return; B.innerHTML = ''; NT.ctl = null;
+    const B = NT.el; if (!B) return; if (NT.ctl && NT.ctl.destroy) NT.ctl.destroy(); B.innerHTML = ''; NT.ctl = null; BK.show = false;
     const tb = mkEl('div', 'nt-tabs');
     [['book', '📓 Мои блокноты'], ['board', '📌 Общая доска']].forEach(([id, t]) => { const b = mkEl('button', id === NT.tab ? 'on' : '', t); b.type = 'button'; b.dataset.nt = id; b.addEventListener('click', () => { if (NT.tab === id) return; NT.tab = id; store.set('ek_nt_tab', id); ntPaint(); }); tb.appendChild(b); });
     B.appendChild(tb);
@@ -1176,7 +1320,7 @@
     if (NT.st !== 'on') B.appendChild(mkEl('p', 'nt-warn', NT.st === 'nosql' ? 'Заметки в облаке ещё не включены (Мастеру нужно запустить файл 03_zametki.sql). Пока блокнот хранится только на этом устройстве, а общей доски нет.' : 'Нет связи с заметками: ' + NT.err));
     const me = myHero();
     if (NT.tab === 'book') {
-      NT.ctl = EkNotes.mountBook(B, { book: NT.book, color: heroCol(me), confirm: ntAsk, prompt: (t, v) => Promise.resolve(window.prompt(t, v)), hint: 'Личные блокноты: их видишь только ты (и Мастер). Выдели слова — маркер, подчёркивание, цвет. 🖌 — рисовать поверх страницы (двумя пальцами — листать текст). Сохраняется само.', onChange: bookChanged });
+      NT.ctl = EkNotes.mountBook(B, { book: NT.book, color: heroCol(me), confirm: ntAsk, prompt: (t, v) => Promise.resolve(window.prompt(t, v)), limit: NT.st === 'on' ? EkNotes.LIMIT : 0, hint: 'Личные блокноты: их видишь только ты (и Мастер). Выдели слова — маркер, подчёркивание, цвет. 🖌 — рисовать поверх страницы (двумя пальцами — листать текст). Сохраняется само.', onChange: bookChanged });
       return;
     }
     if (NT.st !== 'on') return;
