@@ -32,7 +32,7 @@
   // кубики обликов: картинки сняты с настоящих кубиков Экосистемы
   let DK = {};
   fetch('dice/dice.json').then((r) => r.json()).then((j) => { DK = j; soft(); }).catch(() => {});
-  const SPI = { '21': '21', '0': '0', '-1': '−1', Angel: '☩', '777': '777', '666': '666', '01010011': '⛨', HACK: '⌁', ERROR: '!', NULL: '∅', Abyss: '◉', Andromeda: '✧', Galaxy: '✺', Comet: '☄', Singularity: '◍', Pustota: '◌', Sunrise: '☀', Illusion: '◈', Debt: '¤', Barter: '⇄', Nostalgia: '❀', Dejavu: '↺', Jester: '🃏', Life: '⌛', Calamity: '❂', TrickTreat: '🍬', Pumpkin: '🎃', Thirteen: '13', HwGhost: '👻' };
+  const SPI = { '21': '21', '0': '0', '-1': '−1', Angel: '☩', '777': '777', '666': '666', '01010011': '⛨', HACK: '⌁', ERROR: '!', NULL: '∅', Abyss: '◉', Andromeda: '✧', Galaxy: '✺', Comet: '☄', Singularity: '◍', Pustota: '◌', Sunrise: '☀', Illusion: '◈', Debt: '¤', Barter: '⇄', Nostalgia: '❀', Dejavu: '↺', Jester: '🃏', Life: '⌛', Calamity: '❂', TrickTreat: '🍬', Pumpkin: '🎃', Thirteen: '13', HwGhost: '👻', BloodMoon: '🌕', Lamentir: 'Λ', PumpkinRain: '🎃', Rider: '🐴', BlackCat: '🐈' };
   const teamSkin = (k) => S.game.team && S.game.team.skins && S.game.team.skins[k];
   const skinOf = (k) => (k === 'main' ? teamSkin('main') : (S.heroes[k] && S.heroes[k].skin) || teamSkin(k)) || 'classic';
   const dimg = (sk) => 'dice/' + encodeURIComponent(sk || 'classic') + '.webp';
@@ -46,7 +46,7 @@
       star: ['#ffe27a', '#7fb6ff'], rainbow: ['#ff5f6d', '#5fd3ff'], nebula: ['#b46cff', '#4fd2ff'], hell: ['#ff3b1f', '#ff9a1f'], seraph: ['#fff6d0', '#ffd27a'], abyss: ['#2fd0ff', '#2f5bff'], andromeda: ['#ff4fd8', '#6f7bff'],
       comet: ['#9fe0ff', '#ffffff'], amethyst: ['#b56cff', '#ff9cf0'], constellation: ['#7fb6ff', '#ffe27a'], calamity: ['#ff2440', '#ff9a3c'], horizon: ['#ff8a2f', '#ffd27a'],
       prism: ['#ff4f6d', '#5fe0ff'], ledger: ['#ffd24a', '#3fbf7f'], trade: ['#ff9a3c', '#2fd0c0'], deja: ['#8fd0ff', '#ff5f7a'], album: ['#ffb38a', '#ffe0b0'], dawn: ['#ffb347', '#ff6f3c'], hollow: ['#c8c8d0', '#6a6a7a'], void: ['#a07cff', '#ff4fd8'],
-      hwpumpkin: ['#ff8a1e', '#ffd27a'], hwwax: ['#ffe0a0', '#ff9a3c'], hwweb: ['#c8c8d0', '#9b6cff'], hwbats: ['#9b6cff', '#ff8a1e'], hwmoon: ['#fff2c4', '#9bb8ff'], hwcauldron: ['#6fff6a', '#9b6cff'], hwking: ['#ffc44a', '#ff8a1e'], hwspirit: ['#ff3b4f', '#f0dcb4'], hwghost: ['#c8f0ff', '#ff9a3c'] };
+      hwpumpkin: ['#ff8a1e', '#ffd27a'], hwwax: ['#ffe0a0', '#ff9a3c'], hwweb: ['#c8c8d0', '#9b6cff'], hwbats: ['#9b6cff', '#ff8a1e'], hwmoon: ['#fff2c4', '#9bb8ff'], hwcauldron: ['#6fff6a', '#9b6cff'], hwking: ['#ffc44a', '#ff8a1e'], hwspirit: ['#ff3b4f', '#f0dcb4'], hwghost: ['#c8f0ff', '#ff9a3c'], hwcat: ['#c8ff4a', '#6a6a7a'], hwblood: ['#ff2a3a', '#ff8a5a'], hwrider: ['#ff7a1a', '#ffd27a'], hwlament: ['#ff1a2a', '#ffd0c8'] };
     const R = { classic: 1, emerald: 1, sapphire: 1, marble: 1, wood: 1, bone: 1, ice: 2, ghost: 2, moss: 2, obsidian: 2, glitch: 2, blood: 2, whisper: 2,
       circuit: 3, lava: 3, crystal: 3, gold: 3, oracle: 3, storm: 3, chains: 3, angel: 3, reaper: 3, mirror: 3, lantern: 3, starfall: 3 };
     const AB = { hollow: '∅', dawn: '☼', prism: '◇', ledger: '¤', trade: '⇄', album: '❦', deja: '∞', calamity: '✠' };
@@ -410,6 +410,7 @@
     const dun = app.querySelector('#drUndo'); if (dun) dun.addEventListener('click', () => { S.dr.moves = []; render(); });
     app.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => openBuy(+b.dataset.buy, b.dataset.id)));
     app.querySelectorAll('[data-hwuse]').forEach((b) => b.addEventListener('click', () => openHwUse(b.dataset.hwuse)));
+    bindH2();
     app.querySelectorAll('[data-jf]').forEach((b) => b.addEventListener('click', () => { S.jf = b.dataset.jf; store.set('ek_jf', S.jf); render(); }));
     app.querySelectorAll('.qn[data-q]').forEach((b) => b.addEventListener('click', () => openNote(b.dataset.q, b)));
     app.querySelectorAll('[data-sk]').forEach((b) => b.addEventListener('click', async () => {
@@ -575,6 +576,134 @@
     return `<h3>${esc(T.party || 'Отряд')}${T.rest === 'long' ? ' <small>☀ долгий отдых — аптечка лечит вдвое</small>' : ''}</h3>${HEROES.map((k) => { const H = S.heroes[k] || {}, w = WH[Math.min(7, H.whistle || 0)]; return `<div class="card hero sm ${H.look ? 'lk' : ''}" style="--hc:${heroCol(k)}">${H.look ? `<canvas class="lk-team" data-look="${k}"></canvas>` : ''}<div class="hrow"><div><h2>${esc(H.name || heroName(k))}</h2><span class="wh" style="--wc:${w[2]}"><i></i>${w[0]} · ${w[1]}</span></div><div class="right">${money(H.wallet)}${S.game.hw && S.game.hw.live ? `<small>🍬 ${H.candy || 0}</small>` : ''}</div></div>${xpBar(H.xp)}${dndBar(H.dnd)}${hpBar(H.hp)}</div>`; }).join('')}
       ${S.game.board && S.game.board.fund ? `<div class="card"><small>Общий фонд</small> ${money(S.game.board.fund)}</div>` : ''}`;
   }
+  // =====================================================================
+  //  Хеллоуин, часть 2 «Кровавая луна»: сад, подарки, шалости, котелок,
+  //  Кровавая луна и Безголовый всадник, тыквенный дождь, кошачий глаз
+  // =====================================================================
+  S.h2 = store.get('ek_h2', { to: '', a: '', b: '', item: '', n: 5 });
+  const h2Save = () => store.set('ek_h2', S.h2);
+  const h2P = () => (S.game.hw && S.game.hw.p2) || {};
+  const h2H = () => { const H = S.heroes[myHero()] || {}; return H.p2 || {}; };
+  const h2Friends = () => ['p0', 'p1', 'p2', 'p3'].filter((k) => k !== myHero() && (S.heroes[k] || (S.game.team && S.game.team.heroes && S.game.team.heroes[k])));
+  const h2Left = (ms) => { ms = Math.max(0, ms); const m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60; return m + ':' + String(s).padStart(2, '0'); };
+  const H2_PRANKS = ['web', 'bomb', 'fingers'];
+  function h2Top(E, H) {
+    const P = h2P(), Q = h2H(), out = [];
+    if (P.moon > 0) out.push(`<div class="card h2b moon"><i>🌕</i><div><b>Кровавая луна</b><span>ещё ${P.moon} бросков · конфеты ×2 · единица «пьёт» 5 🍬</span></div></div>`);
+    if (P.rider) out.push(`<div class="card h2b rider"><i>🐴</i><div><b>Безголовый всадник</b><div class="bar"><i style="width:${(P.rider.hp / P.rider.max * 100).toFixed(1)}%"></i></div><span>${P.rider.hp} / ${P.rider.max} · ещё ${P.rider.left} бросков отряда. Урон — число на кубике, 20 — вдвое, 1 его лечит.</span></div></div>`);
+    if (Q.mul > 1) out.push(`<div class="card h2b lam"><i>Λ</i><div><b>Ламентир</b><span>твой доход конфет ×${String(Q.mul).replace('.', ',')} навсегда</span></div></div>`);
+    if (Q.peek != null) out.push(`<div class="card h2b peek"><i>👁️</i><div><b>Кошачий глаз: следующий бросок — ${Q.peek}</b><span>${Q.peekR ? 'перебросить уже нельзя' : 'не нравится? один раз можно перебросить'}</span></div>${Q.peekR ? '' : `<button class="btn" data-h2="peek">Перебросить</button>`}</div>`);
+    const st = []; if (Q.mag > Date.now()) st.push('🧲 магнит ещё ' + h2Left(Q.mag - Date.now())); if (Q.can) st.push('🚿 лейка ×' + Q.can); if (Q.ward) st.push('🪬 оберег ×' + Q.ward); if (Q.imm) st.push('📿 иммунитет ×' + Q.imm); if (Q.pr) st.push('🕸️ на тебе чья-то шалость…');
+    const pn = { pSlot: '🏪 4-й лоток', pPiggy: '🐷 копилка', pResist: '🛡️ ослабление проклятия', pBed: '🪴 4-я грядка' }; (Q.pass || []).forEach((id) => pn[id] && st.push(pn[id]));
+    if (st.length) out.push(`<p class="note h2st">${st.map(esc).join(' · ')}</p>`);
+    return out.join('');
+  }
+  function h2Lot4(E, H) {
+    const L = h2H().lot4; if (!L) return '';
+    const sk = L.id.startsWith('skin:'), d = sk ? E.sk[L.id.slice(5)] || {} : E.it[L.id] || {}, poor = (H.candy || 0) < L.p, off = !gmOn();
+    return `<div class="card lot r${d.r || 1} h2l4 ${L.st <= 0 ? 'sold' : ''}"><i>${sk ? '◈' : esc(d.ic || '?')}</i><small>🏪 твой личный лоток</small><b>${esc(d.n || L.id)}</b><p>${esc(sk ? 'Облик кубика. Остаётся навсегда.' : d.d || '')}</p><div class="lf"><span>${L.st <= 0 ? 'куплено' : L.p + ' 🍬'}</span>
+      <button class="btn buy" data-h2="lot4" ${L.st <= 0 || poor || off ? 'disabled' : ''}>${L.st <= 0 ? 'куплено' : poor ? 'не хватает ' + (L.p - (H.candy || 0)) + ' 🍬' : 'Купить'}</button></div></div>`;
+  }
+  function h2Garden(E, H) {
+    const Q = h2H(), P = h2P(), gar = Q.gar || [], beds = Q.beds || 3, seeds = (H.inv || {}).seed || 0, now = Date.now(), off = !gmOn();
+    const bed = (b, i) => {
+      if (i >= beds) return `<div class="h2bed lock"><i>🪴</i><small>4-я грядка — пассивка «Лишняя грядка»</small></div>`;
+      if (!b) return `<div class="h2bed"><i>🟫</i><small>пусто</small><button class="btn" data-h2="plant" data-i="${i}" ${!seeds || off ? 'disabled' : ''}>Посадить</button></div>`;
+      if (now < b.r) { const q = (now - b.t) / (b.r - b.t); return `<div class="h2bed grow"><i>${q < 0.5 ? '🌱' : '🌿'}</i><div class="bar"><i style="width:${(q * 100).toFixed(0)}%"></i></div><small>${h2Left(b.r - now)}</small></div>`; }
+      return `<div class="h2bed ripe"><i>🎃</i><small>созрела!</small><button class="btn primary" data-h2="harvest" data-i="${i}" ${off ? 'disabled' : ''}>Собрать</button></div>`;
+    };
+    return `<h3>🌱 Тыквенный сад <small>семечек: ${seeds}</small></h3>
+      <div class="h2beds">${[0, 1, 2, 3].map((i) => bed(gar[i], i)).join('')}</div>
+      <div class="h2row"><button class="btn" data-h2="seed" data-n="1" ${(H.candy || 0) < (P.seedP || 6) || off ? 'disabled' : ''}>🌱 Семечко · ${P.seedP || 6} 🍬</button><button class="btn" data-h2="seed" data-n="5" ${(H.candy || 0) < (P.seedP || 6) * 5 || off ? 'disabled' : ''}>×5 · ${(P.seedP || 6) * 5} 🍬</button></div>
+      <p class="note">Тыква растёт 10 минут и ждёт сколько угодно. Урожай 6–14 🍬, иногда предмет, а одна из сотни — золотая. Под Кровавой луной урожай вдвое больше.</p>`;
+  }
+  function h2Gifts(E, H) {
+    const fr = h2Friends(); if (!fr.length) return '';
+    if (!fr.includes(S.h2.to)) S.h2.to = fr[0];
+    const inv = Object.keys(H.inv || {}).filter((id) => H.inv[id] > 0 && E.it[id] && id !== 'lamtear');
+    const off = !gmOn();
+    const pr = H2_PRANKS.map((id) => { const d = E.it[id] || { n: id, ic: '?', d: '' }, c = (H.inv || {})[id] || 0; return `<div class="h2pr"><span>${esc(d.ic)} <b>${esc(d.n)}</b> ×${c}<small>${esc((d.d || '').replace('Шалость: ', ''))}</small></span><button class="btn" data-h2="prank" data-id="${id}" ${!c || off ? 'disabled' : ''}>Подложить</button></div>`; }).join('');
+    return `<h3>🎁 Подарки и шалости</h3>
+      <div class="card h2gift">
+        <label>Кому <select id="h2to">${fr.map((k) => `<option value="${k}" ${k === S.h2.to ? 'selected' : ''}>${esc(heroName(k))}</option>`).join('')}</select></label>
+        <div class="h2row"><input id="h2n" type="number" min="1" value="${S.h2.n || 5}"><button class="btn" data-h2="giftc" ${off ? 'disabled' : ''}>Подарить конфеты</button></div>
+        <div class="h2row"><select id="h2it"><option value="">— предмет —</option>${inv.map((id) => `<option value="${id}" ${id === S.h2.item ? 'selected' : ''}>${esc(E.it[id].ic + ' ' + E.it[id].n + ' ×' + H.inv[id])}</option>`).join('')}</select><button class="btn" data-h2="gifti" ${off ? 'disabled' : ''}>Подарить предмет</button></div>
+        <div class="h2prs"><b>🕸️ Шалости</b> <small>дешёвые и выгодные тому, кто шалит; работают и в бою</small>${pr}</div>
+      </div>`;
+  }
+  function h2Craft(E, H) {
+    const inv = Object.keys(H.inv || {}).filter((id) => H.inv[id] > 0 && E.it[id] && id !== 'lamtear'), off = !gmOn(), rec = h2H().rec || [];
+    const opt = (sel) => `<option value="">— предмет —</option>` + inv.map((id) => `<option value="${id}" ${id === sel ? 'selected' : ''}>${esc(E.it[id].ic + ' ' + E.it[id].n + ' ×' + H.inv[id])}</option>`).join('');
+    const nm = (id) => (E.it[id] ? E.it[id].ic + ' ' + E.it[id].n : id);
+    const book = rec.map((q) => `<li class="got">${esc(nm(q[0]) + ' + ' + nm(q[1]) + ' → ' + nm(q[2]) + (q[3] > 1 ? ' ×' + q[3] : ''))}</li>`).join('') + Array.from({ length: Math.max(0, (h2P().rec || 4) - rec.length) }, () => '<li>??? + ??? → ✦</li>').join('');
+    return `<h3>🧪 Котелок</h3>
+      <div class="card h2craft"><p class="note">Два предмета и 5 🍬 — выйдет случайный предмет. Два одной редкости дают редкость выше, а некоторые пары — особые рецепты.</p>
+        <div class="h2row"><select id="h2a">${opt(S.h2.a)}</select><span>+</span><select id="h2b">${opt(S.h2.b)}</select></div>
+        <button class="btn primary" data-h2="craft" ${(H.candy || 0) < 5 || off ? 'disabled' : ''}>Сварить · 5 🍬</button>
+        <ul class="h2book">${book}</ul></div>`;
+  }
+  async function h2Do(op, extra) {
+    if (S.busy) return; const t = { plant: '🌱 Сажаем', harvest: '🎃 Собираем урожай', seed: '🌱 Покупаем семечки', gift: '🎁 Заворачиваем подарок', prank: '🕸️ Подкладываем шалость', craft: '🧪 Котелок бурлит', lot4: '🏪 Покупаем', peek: '👁️ Кот смотрит ещё раз' }[op] || '…';
+    busy(t, 'Экосистема Мастера считает — пару секунд');
+    if (!(await ask('hw', Object.assign({ op }, extra || {})))) busy(null);
+  }
+  function bindH2() {
+    const $ = (q) => app.querySelector(q);
+    const to = $('#h2to'); if (to) to.addEventListener('change', () => { S.h2.to = to.value; h2Save(); });
+    const it = $('#h2it'); if (it) it.addEventListener('change', () => { S.h2.item = it.value; h2Save(); });
+    const a = $('#h2a'); if (a) a.addEventListener('change', () => { S.h2.a = a.value; h2Save(); });
+    const b = $('#h2b'); if (b) b.addEventListener('change', () => { S.h2.b = b.value; h2Save(); });
+    const n = $('#h2n'); if (n) n.addEventListener('input', () => { S.h2.n = Math.max(1, n.value | 0); h2Save(); });
+    app.querySelectorAll('[data-h2]').forEach((x) => x.addEventListener('click', () => {
+      const op = x.dataset.h2, i = x.dataset.i == null ? null : +x.dataset.i;
+      if (op === 'plant' || op === 'harvest') return h2Do(op, { i });
+      if (op === 'seed') return h2Do('seed', { n: +x.dataset.n || 1 });
+      if (op === 'giftc') return h2Do('gift', { to: S.h2.to, candy: Math.max(1, S.h2.n | 0) });
+      if (op === 'gifti') { if (!S.h2.item) return note('Выбери предмет', 'bad'); return h2Do('gift', { to: S.h2.to, item: S.h2.item }); }
+      if (op === 'prank') return h2Do('prank', { to: S.h2.to, id: x.dataset.id });
+      if (op === 'craft') { if (!S.h2.a || !S.h2.b) return note('Выбери два предмета', 'bad'); return h2Do('craft', { a: S.h2.a, b: S.h2.b }); }
+      if (op === 'lot4') return h2Do('lot4');
+      if (op === 'peek') return h2Do('peek', { keep: false });
+    }));
+  }
+  // ---------- тыквенный дождь на экране ----------
+  const RAIN = { id: null, el: null, n: 0, g: 0 };
+  function h2Rain() {
+    const P = h2P(), r = P.rain, me = myHero();
+    if (!me || !r || !(S.game.hw && S.game.hw.live)) return;
+    const done = store.get('ek_rain', []); if (done.includes(r.id) || RAIN.id === r.id) return;
+    if (Date.now() > r.until) return;
+    RAIN.id = r.id; RAIN.n = 0; RAIN.g = 0;
+    const el = document.createElement('div'); el.className = 'h2rain'; el.innerHTML = '<div class="h2rl"></div>'; document.body.appendChild(el); RAIN.el = el;
+    beep(660, 0.12, 0.05); setTimeout(() => beep(990, 0.18, 0.05), 120); buzz([30, 40, 30]);
+    const lb = el.querySelector('.h2rl'), paint = () => { lb.textContent = '🎃 Тыквенный дождь · поймано ' + (RAIN.n + RAIN.g * 10) + ' 🍬 · ' + Math.max(0, Math.ceil((r.until - Date.now()) / 1000)) + ' с'; };
+    const spawn = () => {
+      if (!RAIN.el || Date.now() > r.until) return;
+      const gold = Math.random() < 0.06, b = document.createElement('button'); b.type = 'button'; b.className = 'h2pk' + (gold ? ' gold' : ''); b.textContent = gold ? '🌟' : '🎃';
+      b.style.left = (4 + Math.random() * 86) + '%'; b.style.setProperty('--d', (2.4 + Math.random() * 2) + 's'); b.style.setProperty('--r', ((Math.random() - 0.5) * 720) + 'deg');
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (b.classList.contains('hit')) return; b.classList.add('hit'); if (gold) RAIN.g++; else RAIN.n++; paint(); beep(gold ? 1320 : 880 + Math.random() * 200, 0.08, 0.04); buzz(15); setTimeout(() => b.remove(), 250); });
+      b.addEventListener('animationend', () => b.remove());
+      el.appendChild(b); setTimeout(spawn, 150 + Math.random() * 200);
+    };
+    spawn(); paint(); const iv = setInterval(paint, 400);
+    setTimeout(async () => {
+      clearInterval(iv); el.classList.add('out'); setTimeout(() => el.remove(), 600); RAIN.el = null;
+      store.set('ek_rain', done.concat([r.id]).slice(-20));
+      const n = RAIN.n, g = RAIN.g; if (!n && !g) return;
+      note('🎃 Поймано ' + (n + g * 10) + ' 🍬 — Мастер засчитает', 'good');
+      await ask('hw', { op: 'rain', id: r.id, n, g });
+    }, Math.max(1000, r.until - Date.now()) + 300);
+  }
+  // ---------- тыквенная клякса (шалость) ----------
+  let splatSeen = store.get('ek_splat', 0);
+  function h2Splat() {
+    const Q = h2H(); if (!Q.splat || Q.splat <= splatSeen || Date.now() > Q.splat + 2000) return;
+    splatSeen = Q.splat; store.set('ek_splat', splatSeen);
+    const el = document.createElement('div'); el.className = 'h2splat'; el.innerHTML = '<i></i><i></i><i></i><b>💥 Тыквенная бомба!</b>';
+    document.body.appendChild(el); buzz([60, 40, 60]); beep(220, 0.2, 0.06);
+    setTimeout(() => el.classList.add('out'), 3300); setTimeout(() => el.remove(), 4100);
+  }
+  setInterval(() => { try { h2Rain(); h2Splat(); } catch (e) {} }, 1000);
   function vEvent() {
     const E = S.game.hw, me = myHero(), H = S.heroes[me] || {}; if (!E || !E.live) return '<div class="empty">Сейчас нет ивента.</div>';
     const left = Math.max(0, E.slotEnd - Date.now()), mm = Math.floor(left / 60000), ss = Math.floor(left / 1000) % 60;
@@ -584,11 +713,13 @@
         <button class="btn buy" data-buy="${i}" data-id="${esc(l.id)}" ${l.st <= 0 || has || poor || off ? 'disabled' : ''}>${l.st <= 0 ? 'раскуплено' : has ? 'уже есть' : poor ? 'не хватает ' + (l.p - (H.candy || 0)) + ' 🍬' : 'Купить'}</button></div>`; };
     const T = (H.tasks || []).map((q) => { const d = (E.tasks || []).find((x) => x.id === q.id) || { t: q.id, need: 1, rew: 0 }; return `<li class="${q.done ? 'done' : ''}"><i>${q.done ? '✔' : '○'}</i><span>${esc(d.t)} · ${q.c}/${d.need}</span><em>+${d.rew} 🍬</em></li>`; }).join('');
     const pt = E.potT || [], lastT = pt.length ? pt[pt.length - 1][0] : 1000;
-    return `<div class="card evh"><b>🎃 Ночь Тонкой Грани</b><span>ещё ${Math.ceil((E.end - Date.now()) / 86400000)} дн.</span></div>
+    return `<div class="card evh"><b>🎃 Ночь Тонкой Грани · Кровавая луна</b><span>ещё ${Math.ceil((E.end - Date.now()) / 86400000)} дн.</span></div>
+      ${h2Top(E, H)}
       <h3>Прилавок Тыквенного торговца <small>новый товар через ${mm}:${String(ss).padStart(2, '0')}</small></h3>
-      <div class="grid">${(E.lots || []).map(lot).join('')}</div>
+      <div class="grid">${(E.lots || []).map(lot).join('')}${h2Lot4(E, H)}</div>
       <p class="note">${off ? 'Покупать можно, когда Мастер в сети.' : 'Покупай прямо отсюда — конфеты спишутся сами.'} А тыквы иногда прилетают прямо на этот экран — лови их: всё пойманное сразу идёт в общий котёл (до 40 🍬 в день, а в субботу и воскресенье — без лимита).</p>
       <h3>Мои сладости и предметы <small>🍬 ${H.candy || 0}</small></h3>${hwItems(H)}
+      ${h2Garden(E, H)}${h2Gifts(E, H)}${h2Craft(E, H)}
       <h3>Общий котёл · ${E.pot.n} 🍬</h3><div class="bar"><i style="width:${Math.min(100, E.pot.n / lastT * 100).toFixed(1)}%"></i></div>
       <ul class="thr">${pt.map(([n, t]) => `<li class="${E.pot.got.includes(n) ? 'got' : ''}"><b>${n}</b><span>${esc(t)}</span></li>`).join('')}<li class="${E.pot.box ? 'got' : ''}"><b>+${E.boxStep}</b><span>потом — Ящик Тонкой Грани каждому${E.pot.box ? ' (выдано: ' + E.pot.box + ')' : ''}</span></li></ul>
       ${T ? `<h3>Мои задания на сегодня</h3><ul class="tasks">${T}</ul>` : ''}`;
@@ -734,7 +865,14 @@
     const Q = sheet(`<div class="is-h"><i>${esc(it.ic)}</i><div><b>${esc(it.n)}${H.inv[id] > 1 ? ' ×' + H.inv[id] : ''}</b><small>${RAR[it.r || 1]}</small></div><button class="is-x" aria-label="Закрыть">✕</button></div>
       <p class="is-d">${esc(it.d)}</p>${id === 'cleanse' ? '<p class="note">Снимет с твоего кубика проклятия, какие есть. Если их нет — предмет останется у тебя.</p>' : ''}
       <div class="is-acts"><button class="btn primary" data-go="1">Использовать</button></div>`);
-    Q.$('[data-go]').addEventListener('click', async () => { if (S.busy) return; Q.close(); busy(it.ic + ' ' + it.n, 'Экосистема Мастера применяет предмет — пару секунд'); if (!(await ask('hw', { op: 'use', id }))) busy(null); });
+    const pr = H2_PRANKS.includes(id), fr = h2Friends();
+    if (pr && fr.length) { const box = document.createElement('label'); box.className = 'h2who'; box.innerHTML = 'Кому <select>' + fr.map((k) => `<option value="${k}" ${k === S.h2.to ? 'selected' : ''}>${esc(heroName(k))}</option>`).join('') + '</select>'; Q.$('.is-acts').before(box); }
+    Q.$('[data-go]').addEventListener('click', async () => {
+      if (S.busy) return; const sel = Q.$('.h2who select'); if (sel) { S.h2.to = sel.value; h2Save(); }
+      Q.close(); busy(it.ic + ' ' + it.n, 'Экосистема Мастера применяет предмет — пару секунд');
+      const pl = pr ? { op: 'prank', to: S.h2.to, id } : id === 'seed' ? { op: 'plant' } : { op: 'use', id };
+      if (!(await ask('hw', pl))) busy(null);
+    });
   }
   function openBuy(i, id) {
     const E = S.game.hw, l = E && (E.lots || [])[i]; if (!l || l.id !== id || document.querySelector('.isheet')) return;
@@ -1333,6 +1471,6 @@
     ntSave();
   }
   addEventListener('beforeunload', (e) => { if (ntDirty()) { e.preventDefault(); e.returnValue = ''; } });
-  setInterval(() => { if (S.prof && S.prof.role !== 'pending' && (S.tab === 'event' || S.tab === 'rolls')) { const a = document.activeElement; if (!a || a.tagName !== 'INPUT') render(); } }, 15000);
+  setInterval(() => { if (S.prof && S.prof.role !== 'pending' && (S.tab === 'event' || S.tab === 'rolls')) { const a = document.activeElement; if (!a || !['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)) render(); } }, 15000);
   start().catch((e) => { app.innerHTML = '<div class="boot">Ошибка: ' + esc(e.message || e) + '</div>'; });
 })();
